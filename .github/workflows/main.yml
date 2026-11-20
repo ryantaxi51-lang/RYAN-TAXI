@@ -84,12 +84,14 @@ jobs:
           app.write_text(content)
           PY
 
+      
       - name: Build APK
         run: flutter build apk --release
 
       - name: Show APK certificate fingerprint
         run: |
-          keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
