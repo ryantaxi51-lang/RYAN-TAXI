@@ -26,8 +26,14 @@ jobs:
         with:
           channel: stable
 
+      - name: Backup RYAN TAXI main.dart
+        run: cp lib/main.dart /tmp/ryan_main.dart
+
       - name: Create Android project
         run: flutter create --project-name ryan_taxi --org com.ryantaxi --platforms=android .
+
+      - name: Restore RYAN TAXI main.dart
+        run: cp /tmp/ryan_main.dart lib/main.dart
 
       - name: Get dependencies
         run: flutter pub get
