@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Java
@@ -26,20 +26,63 @@ jobs:
         with:
           channel: stable
 
-      - name: Check project files
+      - name: Save app files
         run: |
-          if [ -f lib/main.dart ]; then
-            echo "lib/main.dart found"
-          elif [ -f Lib/main.dart ]; then
-            mkdir -p lib
-            cp Lib/main.dart lib/main.dart
+          mkdir -p /tmp/ryan
+          if [ -f Lib/main.dart ]; then
+            cp Lib/main.dart /tmp/ryan/main.dart
+          elif [ -f lib/main.dart ]; then
+            cp lib/main.dart /tmp/ryan/main.dart
           else
-            echo "ERROR: main.dart not found"
+            echo "main.dart not found"
             exit 1
           fi
 
-      - name: Create Android project
-        run: flutter create --project-name ryan_taxi --org com.ryantaxi --platforms=android .
+          if [ -f android/app/google-services.json ]; then
+            cp android/app/google-services.json /tmp/ryan/google-services.json
+          else
+            echo "google-services.json not found"
+            exit 1
+          fi
+
+      - name: Create Flutter project
+        run: |
+          flutter create --project-name ryan_taxi --org com.ryantaxi --platforms android .
+
+      - name: Restore app and Firebase files
+        run: |
+          mkdir -p lib android/app
+          cp /tmp/ryan/main.dart lib/main.dart
+          cp /tmp/ryan/google-services.json android/app/google-services.json
+
+      - name: Add Firebase packages
+        run: |
+          flutter pub add firebase_core
+          flutter pub add firebase_auth
+          flutter pub add cloud_firestore
+          flutter pub add firebase_database
+          flutter pub add firebase_messaging
+          flutter pub add geolocator
+
+      - name: Configure Google Services
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          settings = Path("android/settings.gradle.kts")
+          content = settings.read_text()
+          line = '    id("com.google.gms.google-services") version "4.4.2" apply false\n'
+          if "com.google.gms.google-services" not in content:
+              content = content.replace("plugins {", "plugins {\n" + line, 1)
+          settings.write_text(content)
+
+          app = Path("android/app/build.gradle.kts")
+          content = app.read_text()
+          line = '    id("com.google.gms.google-services")\n'
+          if "com.google.gms.google-services" not in content:
+              content = content.replace("plugins {", "plugins {\n" + line, 1)
+          app.write_text(content)
+          PY
 
       - name: Get dependencies
         run: flutter pub get
