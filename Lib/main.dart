@@ -5,14 +5,6 @@ void main() {
   runApp(const RyanTaxiApp());
 }
 
-const Color navy = Color(0xFF101820);
-const Color yellow = Color(0xFFFFC928);
-const Color lightNavy = Color(0xFF1C2933);
-
-const List<String> cities = [
-  'Hargeysa',
-];
-
 class RyanTaxiApp extends StatelessWidget {
   const RyanTaxiApp({super.key});
 
@@ -22,281 +14,179 @@ class RyanTaxiApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'RYAN TAXI',
       theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: navy,
-        colorScheme: const ColorScheme.dark(
-          primary: yellow,
-          secondary: yellow,
-          surface: lightNavy,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF087F5B),
         ),
         useMaterial3: true,
       ),
-      home: const WelcomeScreen(),
+      home: const HomeScreen(),
     );
   }
 }
 
-// ================= HOME =================
-
-class WelcomeScreen extends StatelessWidget {
-  const WelcomeScreen({super.key});
+class HomeScreen extends StatelessWidget {
+  const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              children: [
-                const Icon(
-                  Icons.local_taxi,
-                  size: 85,
-                  color: yellow,
-                ),
-                const SizedBox(height: 15),
-                const Text(
-                  'RYAN TAXI',
-                  style: TextStyle(
-                    fontSize: 35,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 3,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Taxi-gaaga, meel kasta oo Hargeysa ah',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white70),
-                ),
-                const SizedBox(height: 55),
-
-                RoleButton(
-                  title: 'RAKAAB',
-                  subtitle: 'Dalbo taxi',
-                  icon: Icons.person,
-                  onTap: () => openPage(
-                    context,
-                    const PassengerScreen(),
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                RoleButton(
-                  title: 'DARAWAL',
-                  subtitle: 'Shaqo bilow',
-                  icon: Icons.local_taxi,
-                  onTap: () => openPage(
-                    context,
-                    const DriverScreen(),
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                RoleButton(
-                  title: 'MAAMULE',
-                  subtitle: 'Maamulka RYAN TAXI',
-                  icon: Icons.admin_panel_settings,
-                  onTap: () => openPage(
-                    context,
-                    const AdminScreen(),
-                  ),
-                ),
-              ],
-            ),
-          ),
+      backgroundColor: const Color(0xFFF5F7F6),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF087F5B),
+        foregroundColor: Colors.white,
+        title: const Text(
+          'RYAN TAXI',
+          style: TextStyle(fontWeight: FontWeight.bold),
         ),
+        centerTitle: true,
       ),
-    );
-  }
-}
-
-void openPage(BuildContext context, Widget page) {
-  Navigator.push(
-    context,
-    MaterialPageRoute(builder: (_) => page),
-  );
-}
-
-// ================= ROLE BUTTON =================
-
-class RoleButton extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  const RoleButton({
-    super.key,
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: 90,
-      child: ElevatedButton(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: yellow,
-          foregroundColor: navy,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-        ),
-        onPressed: onTap,
-        child: Row(
+      body: Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 34),
-            const SizedBox(width: 22),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(fontSize: 15),
-                  ),
-                ],
+            const Icon(
+              Icons.local_taxi,
+              size: 85,
+              color: Color(0xFF087F5B),
+            ),
+            const SizedBox(height: 15),
+            const Text(
+              'KU SOO DHAWOOW RYAN TAXI',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 23,
+                fontWeight: FontWeight.bold,
               ),
             ),
-            const Icon(Icons.arrow_forward_ios, size: 20),
+            const SizedBox(height: 35),
+            roleButton(
+              context,
+              'RAKAAB',
+              Icons.person,
+              const PassengerScreen(),
+            ),
+            roleButton(
+              context,
+              'DARAWAL',
+              Icons.drive_eta,
+              const DriverScreen(),
+            ),
+            roleButton(
+              context,
+              'MAAMULE',
+              Icons.admin_panel_settings,
+              const AdminScreen(),
+            ),
           ],
         ),
       ),
     );
   }
-}
 
-// ================= PASSENGER =================
-
-class PassengerScreen extends StatefulWidget {
-  const PassengerScreen({super.key});
-
-  @override
-  State<PassengerScreen> createState() => _PassengerScreenState();
-}
-
-class _PassengerScreenState extends State<PassengerScreen> {
-  String? pickupCity;
-  String? destinationCity;
-
-  final phoneController = TextEditingController();
-
-  @override
-  void dispose() {
-    phoneController.dispose();
-    super.dispose();
-  }
-
-  void requestTaxi() {
-    if (pickupCity == null ||
-        destinationCity == null ||
-        phoneController.text.trim().isEmpty) {
-      showMessage(context, 'Fadlan buuxi dhammaan xogta.');
-      return;
-    }
-
-    if (pickupCity == destinationCity) {
-      showMessage(context, 'Dooro meelo kala duwan.');
-      return;
-    }
-
-    showMessage(
-      context,
-      'Xogta dalabka waa la diyaariyey. '
-      'Dalab dhab ah weli lama dirin.',
+  Widget roleButton(
+    BuildContext context,
+    String title,
+    IconData icon,
+    Widget page,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 15),
+      child: SizedBox(
+        width: double.infinity,
+        height: 58,
+        child: ElevatedButton.icon(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF087F5B),
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => page),
+            );
+          },
+          icon: Icon(icon),
+          label: Text(
+            title,
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ),
     );
   }
+}
+
+class PassengerScreen extends StatelessWidget {
+  const PassengerScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('RAKAAB'),
-        backgroundColor: lightNavy,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const Icon(
-            Icons.local_taxi,
-            size: 65,
-            color: yellow,
+      appBar: AppBar(title: const Text('RAKAAB')),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(25),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.location_on,
+                size: 75,
+                color: Color(0xFF087F5B),
+              ),
+              const Text(
+                'HARGEYSA',
+                style: TextStyle(
+                  fontSize: 23,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 15),
+              const Text(
+                'Goobtaada GPS ayaa la ogaan doonaa marka adeegga goobta la xiro.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 30),
+              SizedBox(
+                width: double.infinity,
+                height: 60,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF087F5B),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Raadinta taxi waxay u baahan tahay GPS iyo backend.',
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text(
+                    'RAADI TAXI KUU DHOW',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 17,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          const Text(
-            'Xaggee ayaad u socotaa?',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 23,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 30),
-
-          const Text('Goobta lagaa qaadayo'),
-          const SizedBox(height: 8),
-          locationDropdown(
-            hint: 'Dooro goobta aad joogto',
-            onChanged: (value) {
-              setState(() => pickupCity = value);
-            },
-          ),
-
-          const SizedBox(height: 20),
-          const Text('Goobta aad u socoto'),
-          const SizedBox(height: 8),
-          locationDropdown(
-            hint: 'Dooro goobta aad u socoto',
-            onChanged: (value) {
-              setState(() => destinationCity = value);
-            },
-          ),
-
-          const SizedBox(height: 20),
-          const Text('Lambarka telefoonka'),
-          const SizedBox(height: 8),
-          TextField(
-            controller: phoneController,
-            keyboardType: TextInputType.phone,
-            decoration: inputDecoration(
-              'Geli lambarkaaga',
-              Icons.phone,
-            ),
-          ),
-
-          const SizedBox(height: 30),
-          yellowButton(
-            text: 'DALBO TAXI',
-            onPressed: requestTaxi,
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'RYAN TAXI — HARGEYSA',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white54),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
-
-// ================= DRIVER =================
 
 class DriverScreen extends StatefulWidget {
   const DriverScreen({super.key});
@@ -308,182 +198,135 @@ class DriverScreen extends StatefulWidget {
 class _DriverScreenState extends State<DriverScreen> {
   final nameController = TextEditingController();
   final phoneController = TextEditingController();
-  final carController = TextEditingController();
+  final vehicleController = TextEditingController();
+  final plateController = TextEditingController();
 
   @override
   void dispose() {
     nameController.dispose();
     phoneController.dispose();
-    carController.dispose();
+    vehicleController.dispose();
+    plateController.dispose();
     super.dispose();
   }
 
-  void applyDriver() {
-    if (nameController.text.trim().isEmpty ||
-        phoneController.text.trim().isEmpty ||
-        carController.text.trim().isEmpty) {
-      showMessage(context, 'Fadlan buuxi dhammaan xogta.');
-      return;
-    }
-
-    showMessage(
-      context,
-      'Codsiga waa la diyaariyey. '
-      'Weli looma gudbin maamulka.',
+  Widget input(
+    String label,
+    IconData icon,
+    TextEditingController controller,
+    {TextInputType keyboard = TextInputType.text}
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 17),
+      child: TextField(
+        controller: controller,
+        keyboardType: keyboard,
+        decoration: InputDecoration(
+          labelText: label,
+          prefixIcon: Icon(icon),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          filled: true,
+          fillColor: Colors.white,
+        ),
+      ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('DARAWAL'),
-        backgroundColor: lightNavy,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const Icon(
-            Icons.drive_eta,
-            color: yellow,
-            size: 65,
-          ),
-          const SizedBox(height: 15),
-          const Text(
-            'Ku soo biir RYAN TAXI',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 23,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            'Buuxi xogtaada si aad u codsato '
-            'in laguu oggolaado darawalnimo.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white70),
-          ),
-          const SizedBox(height: 25),
+  void submitApplication() {
+    if (nameController.text.trim().isEmpty ||
+        phoneController.text.trim().isEmpty ||
+        vehicleController.text.trim().isEmpty ||
+        plateController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Fadlan dhammaan meelaha buuxi.'),
+        ),
+      );
+      return;
+    }
 
-          const Text('Magaca oo buuxa'),
-          const SizedBox(height: 8),
-          TextField(
-            controller: nameController,
-            decoration: inputDecoration(
-              'Magacaaga',
-              Icons.person,
-            ),
-          ),
-
-          const SizedBox(height: 18),
-          const Text('Telefoonka'),
-          const SizedBox(height: 8),
-          TextField(
-            controller: phoneController,
-            keyboardType: TextInputType.phone,
-            decoration: inputDecoration(
-              'Lambarka telefoonka',
-              Icons.phone,
-            ),
-          ),
-
-          const SizedBox(height: 18),
-          const Text('Magaalada shaqada'),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: lightNavy,
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: const Row(
-              children: [
-                Icon(Icons.location_on, color: yellow),
-                SizedBox(width: 12),
-                Text('Hargeysa'),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 18),
-          const Text('Nooca gaadhiga'),
-          const SizedBox(height: 8),
-          TextField(
-            controller: carController,
-            decoration: inputDecoration(
-              'Tusaale: Toyota Noah',
-              Icons.directions_car,
-            ),
-          ),
-
-          const SizedBox(height: 30),
-          yellowButton(
-            text: 'DIR CODSIGA',
-            onPressed: applyDriver,
-          ),
-          const SizedBox(height: 18),
-          const Text(
-            'Darawal cusub wuxuu shaqada bilaabi karaa '
-            'marka maamulka RYAN TAXI oggolaado.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white60),
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Codsiga waa la diyaariyey'),
+        content: const Text(
+          'Foomka waa la buuxiyey. Dirista codsiga iyo xaqiijinta OTP waxay u baahan yihiin backend.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('HAGAAG'),
           ),
         ],
       ),
     );
   }
-}
-
-// ================= ADMIN =================
-
-class AdminScreen extends StatelessWidget {
-  const AdminScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('MAAMULKA RYAN TAXI'),
-        backgroundColor: lightNavy,
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(22),
+      appBar: AppBar(title: const Text('DIIWAANGELINTA DARAWALKA')),
+      backgroundColor: const Color(0xFFF5F7F6),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(
-              Icons.admin_panel_settings,
-              size: 85,
-              color: yellow,
+            const Center(
+              child: Icon(
+                Icons.local_taxi,
+                size: 65,
+                color: Color(0xFF087F5B),
+              ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 15),
             const Text(
-              'ADMIN ACCESS',
+              'XOGTA DARAWALKA',
               style: TextStyle(
-                fontSize: 25,
+                fontSize: 21,
                 fontWeight: FontWeight.bold,
               ),
             ),
-            const SizedBox(height: 12),
-            const Text(
-              'Akoonka maamulka waxaa abuuri kara '
-              'oo keliya milkiilaha RYAN TAXI.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white70),
+            const SizedBox(height: 22),
+            input('Magaca oo buuxa', Icons.person, nameController),
+            input(
+              'Lambarka telefoonka',
+              Icons.phone,
+              phoneController,
+              keyboard: TextInputType.phone,
             ),
-            const SizedBox(height: 25),
-            const Icon(
-              Icons.lock_outline,
-              color: yellow,
-              size: 35,
+            input(
+              'Nooca gaadhiga (Toyota Noah)',
+              Icons.directions_car,
+              vehicleController,
+            ),
+            input(
+              'Lambarka taarikada',
+              Icons.confirmation_number,
+              plateController,
             ),
             const SizedBox(height: 10),
             const Text(
-              'Gelitaanka maamulka weli lama hawlgelin. '
-              'Waxaa loo baahan yahay nidaam ammaan ah '
-              'oo backend ah.',
-              textAlign: TextAlign.center,
+              'Fiiro gaar ah: Codsiga darawalka waa in maamuluhu ansixiyaa ka hor inta uusan shaqayn.',
+              style: TextStyle(color: Colors.black54),
+            ),
+            const SizedBox(height: 25),
+            SizedBox(
+              width: double.infinity,
+              height: 55,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF087F5B),
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: submitApplication,
+                child: const Text(
+                  'DIR CODSIGA',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
             ),
           ],
         ),
@@ -492,73 +335,25 @@ class AdminScreen extends StatelessWidget {
   }
 }
 
-// ================= SHARED WIDGETS =================
+class AdminScreen extends StatelessWidget {
+  const AdminScreen({super.key});
 
-Widget locationDropdown({
-  required String hint,
-  required ValueChanged<String?> onChanged,
-}) {
-  return DropdownButtonFormField<String>(
-    isExpanded: true,
-    decoration: inputDecoration(
-      hint,
-      Icons.location_on,
-    ),
-    items: const [
-      DropdownMenuItem<String>(
-        value: 'Hargeysa',
-        child: Text('Hargeysa'),
-      ),
-    ],
-    onChanged: onChanged,
-  );
-}
-
-InputDecoration inputDecoration(
-  String hint,
-  IconData icon,
-) {
-  return InputDecoration(
-    hintText: hint,
-    prefixIcon: Icon(icon, color: yellow),
-    filled: true,
-    fillColor: lightNavy,
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(13),
-      borderSide: BorderSide.none,
-    ),
-  );
-}
-
-Widget yellowButton({
-  required String text,
-  required VoidCallback onPressed,
-}) {
-  return SizedBox(
-    height: 55,
-    width: double.infinity,
-    child: ElevatedButton(
-      onPressed: onPressed,
-      style: ElevatedButton.styleFrom(
-        backgroundColor: yellow,
-        foregroundColor: navy,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(13),
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('MAAMULAHA')),
+      body: const Center(
+        child: Text(
+          'QAYBTA MAAMULAHA\n\n'
+          'Halkan ayaa lagu maamuli doonaa:\n'
+          '• Ansixinta darawallada\n'
+          '• Darawallada\n'
+          '• Rakaabka\n'
+          '• Safarrada',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 18),
         ),
       ),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 17,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    ),
-  );
-}
-
-void showMessage(BuildContext context, String message) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(message)),
-  );
+    );
+  }
 }
