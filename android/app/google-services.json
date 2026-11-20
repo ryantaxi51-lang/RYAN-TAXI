@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "144226830143",
+    "project_id": "ryan-taxi",
+    "storage_bucket": "ryan-taxi.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:144226830143:android:b1e6139c7011d1afa8758a",
+        "android_client_info": {
+          "package_name": "com.ryantaxi.ryan_taxi"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDvfznV2qG3LiW7s2DYesryrfPbNOG9_8k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
