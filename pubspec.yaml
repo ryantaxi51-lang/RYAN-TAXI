@@ -32,7 +32,7 @@ flutter:
   uses-material-design: true
 
   assets:
-    - file_0000000071348211a6686019150fff38.png
+    - 20261122_222229.png
     - file_00000000ac0082079c868c75b27c5181.png
 
 flutter_launcher_icons:
