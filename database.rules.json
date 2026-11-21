@@ -24,7 +24,8 @@
     "driverStatus": {
       ".read": "auth != null && auth.uid === 'hXMwa0PlTSZ5Bea29qacQHRBdMc2'",
       "$uid": {
-        ".write": "auth != null && auth.uid === 'hXMwa0PlTSZ5Bea29qacQHRBdMc2'"
+        ".write": "auth != null && auth.uid === 'hXMwa0PlTSZ5Bea29qacQHRBdMc2'",
+        ".read": "auth != null && (auth.uid === $uid || auth.uid === 'hXMwa0PlTSZ5Bea29qacQHRBdMc2')"
       }
     }
   }
