@@ -16,17 +16,7 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
     match /passengers/{uid} {
-      allow create: if isAdmin()
-        || (signedIn()
-          && request.auth.uid == uid
-          && request.resource.data.uid == uid
-          && request.resource.data.keys().hasOnly(['uid','phone','updatedAt']));
-      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
-      allow update: if isAdmin()
-        || (signedIn()
-          && request.auth.uid == uid
-          && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['phone','updatedAt']));
+      allow create, read, update: if isAdmin() || (signedIn() && request.auth.uid == uid);
       allow delete: if isAdmin();
     }
     match /settings/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
@@ -35,8 +25,6 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.passengerUid == request.auth.uid
         && request.resource.data.status == 'requested'
-        && get(/databases/$(database)/documents/drivers/$(request.resource.data.driverId)).data.status == 'approved'
-        && get(/databases/$(database)/documents/drivers/$(request.resource.data.driverId)).data.online == true
         && request.resource.data.keys().hasOnly([
           'passengerUid','passengerPhone','driverId','driverName',
           'pickupLatitude','pickupLongitude',
@@ -106,11 +94,8 @@ service cloud.firestore {
               && request.resource.data.distanceMeters is number
               && request.resource.data.distanceMeters >= resource.data.distanceMeters
               && request.resource.data.farePerKm is number
-              && request.resource.data.farePerKm > 0
               && request.resource.data.fareSLSH is number
-              && request.resource.data.fareSLSH >= 0
               && request.resource.data.pointsEarned is number
-              && request.resource.data.pointsEarned >= 0
               && request.resource.data.finalLatitude is number
               && request.resource.data.finalLongitude is number
             )
