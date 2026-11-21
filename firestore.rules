@@ -16,7 +16,17 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
     match /passengers/{uid} {
-      allow create, read, update: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create: if isAdmin()
+        || (signedIn()
+          && request.auth.uid == uid
+          && request.resource.data.uid == uid
+          && request.resource.data.keys().hasOnly(['uid','phone','updatedAt']));
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow update: if isAdmin()
+        || (signedIn()
+          && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['phone','updatedAt']));
       allow delete: if isAdmin();
     }
     match /settings/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
