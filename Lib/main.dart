@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -43,31 +44,99 @@ class PhoneLoginScreen extends StatefulWidget {
 
 class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
   final phoneController = TextEditingController();
+  bool loading = false;
+
+  void showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> continueLogin() async {
+    String digits = phoneController.text.replaceAll(
+      RegExp(r'[^0-9]'),
+      '',
+    );
+
+    if (digits.startsWith('252')) {
+      digits = digits.substring(3);
+    }
+
+    if (digits.startsWith('0')) {
+      digits = digits.substring(1);
+    }
+
+    if (digits.length < 8 || digits.length > 10) {
+      showMessage('Fadlan geli telefoon sax ah.');
+      return;
+    }
+
+    final phone = '+252$digits';
+
+    setState(() => loading = true);
+
+    try {
+      await FirebaseAuth.instance.verifyPhoneNumber(
+        phoneNumber: phone,
+        timeout: const Duration(seconds: 60),
+
+        verificationCompleted: (PhoneAuthCredential credential) async {
+          try {
+            await FirebaseAuth.instance.signInWithCredential(credential);
+
+            if (!mounted) return;
+
+            Navigator.pushAndRemoveUntil(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const CustomerDashboard(),
+              ),
+              (route) => false,
+            );
+          } on FirebaseAuthException catch (e) {
+            showMessage(e.message ?? 'Xaqiijintu way fashilantay.');
+          }
+        },
+
+        verificationFailed: (FirebaseAuthException e) {
+          if (mounted) setState(() => loading = false);
+          showMessage(e.message ?? 'SMS lama diri karin.');
+        },
+
+        codeSent: (String verificationId, int? resendToken) {
+          if (!mounted) return;
+
+          setState(() => loading = false);
+
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => OtpScreen(
+                phone: phone,
+                verificationId: verificationId,
+              ),
+            ),
+          );
+        },
+
+        codeAutoRetrievalTimeout: (String verificationId) {
+          if (mounted) setState(() => loading = false);
+        },
+      );
+    } on FirebaseAuthException catch (e) {
+      if (mounted) setState(() => loading = false);
+      showMessage(e.message ?? 'Khalad ayaa dhacay.');
+    } catch (e) {
+      if (mounted) setState(() => loading = false);
+      showMessage('Waxbaa khaldamay. Mar kale isku day.');
+    }
+  }
 
   @override
   void dispose() {
     phoneController.dispose();
     super.dispose();
-  }
-
-  void continueLogin() {
-    if (phoneController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Fadlan geli lambarka telefoonkaaga.'),
-        ),
-      );
-      return;
-    }
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => OtpScreen(
-          phone: '+252${phoneController.text.trim()}',
-        ),
-      ),
-    );
   }
 
   @override
@@ -164,11 +233,15 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                         borderRadius: BorderRadius.circular(40),
                       ),
                     ),
-                    onPressed: continueLogin,
-                    child: const Text(
-                      'Next',
-                      style: TextStyle(fontSize: 22),
-                    ),
+                    onPressed: loading ? null : continueLogin,
+                    child: loading
+                        ? const CircularProgressIndicator(
+                            color: Colors.white,
+                          )
+                        : const Text(
+                            'Next',
+                            style: TextStyle(fontSize: 22),
+                          ),
                   ),
                 ),
                 const SizedBox(height: 25),
@@ -232,8 +305,13 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
 // OTP SCREEN
 class OtpScreen extends StatefulWidget {
   final String phone;
+  final String verificationId;
 
-  const OtpScreen({super.key, required this.phone});
+  const OtpScreen({
+    super.key,
+    required this.phone,
+    required this.verificationId,
+  });
 
   @override
   State<OtpScreen> createState() => _OtpScreenState();
@@ -241,6 +319,59 @@ class OtpScreen extends StatefulWidget {
 
 class _OtpScreenState extends State<OtpScreen> {
   final otpController = TextEditingController();
+  bool loading = false;
+
+  Future<void> verifyOtp() async {
+    final code = otpController.text.trim();
+
+    if (code.length != 6) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Geli 6-da lambar ee OTP-ga.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => loading = true);
+
+    try {
+      final credential = PhoneAuthProvider.credential(
+        verificationId: widget.verificationId,
+        smsCode: code,
+      );
+
+      await FirebaseAuth.instance.signInWithCredential(credential);
+
+      if (!mounted) return;
+
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const CustomerDashboard(),
+        ),
+        (route) => false,
+      );
+    } on FirebaseAuthException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message ?? 'OTP-ga waa khaldan yahay.'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Xaqiijinta OTP-ga way fashilantay.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -312,16 +443,12 @@ class _OtpScreenState extends State<OtpScreen> {
                   backgroundColor: green,
                   foregroundColor: Colors.white,
                 ),
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'OTP-ga dhabta ah weli lama hawlgelin.',
-                      ),
-                    ),
-                  );
-                },
-                child: const Text('Verify'),
+                onPressed: loading ? null : verifyOtp,
+                child: loading
+                    ? const CircularProgressIndicator(
+                        color: Colors.white,
+                      )
+                    : const Text('Verify'),
               ),
             ),
           ],
@@ -460,7 +587,10 @@ class CustomerDashboard extends StatelessWidget {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(22),
                   gradient: const LinearGradient(
-                    colors: [Color(0xFF00C76A), Color(0xFF008B48)],
+                    colors: [
+                      Color(0xFF00C76A),
+                      Color(0xFF008B48),
+                    ],
                   ),
                 ),
                 child: const Row(
@@ -646,11 +776,14 @@ class _DriverScreenState extends State<DriverScreen> {
                       plate.text.isEmpty) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Fadlan dhammaan meelaha buuxi.'),
+                        content: Text(
+                          'Fadlan dhammaan meelaha buuxi.',
+                        ),
                       ),
                     );
                     return;
                   }
+
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text(
@@ -678,7 +811,6 @@ class AdminLoginScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: dark,
       appBar: AppBar(
-        backgroundColor: dark,
         title: const Text('Admin Login'),
       ),
       body: const Center(
