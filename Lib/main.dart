@@ -91,7 +91,7 @@ class _SplashScreenState extends State<SplashScreen> {
       backgroundColor: Colors.black,
       body: SizedBox.expand(
         child: Image.asset(
-          'file_0000000071348211a6686019150fff38.png',
+          '20261122_222229.png',
           fit: BoxFit.contain,
           errorBuilder: (_, __, ___) => const Center(
             child: Text(
