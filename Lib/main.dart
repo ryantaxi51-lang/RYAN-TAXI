@@ -405,6 +405,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   final Map<String, Map<String, dynamic>> onlineDrivers = {};
 
   LatLng? passengerLocation;
+  LatLng? destinationLocation;
   bool locating = false;
   bool searching = false;
   String? nearestDriverId;
@@ -509,58 +510,81 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   }
 
   Future<void> searchNearestDriver() async {
-    if (passengerLocation == null) {
-      await getPassengerLocation();
-    }
-
+    if (searching) return;
+    if (passengerLocation == null) await getPassengerLocation();
     if (passengerLocation == null) return;
 
-    if (onlineDrivers.isEmpty) {
+    if (destinationLocation == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Hadda ma jiro darawal ONLINE ah oo muuqda.'),
-        ),
+        const SnackBar(content: Text('Khariidadda taabo meesha aad u socoto.')),
       );
       return;
     }
 
-    String? nearestId;
-    double shortestDistance = double.infinity;
-
-    for (final entry in onlineDrivers.entries) {
-      final lat = (entry.value['latitude'] as num).toDouble();
-      final lng = (entry.value['longitude'] as num).toDouble();
-
-      final distance = Geolocator.distanceBetween(
-        passengerLocation!.latitude,
-        passengerLocation!.longitude,
-        lat,
-        lng,
+    if (onlineDrivers.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Hadda ma jiro darawal ONLINE ah.')),
       );
-
-      if (distance < shortestDistance) {
-        shortestDistance = distance;
-        nearestId = entry.key;
-      }
+      return;
     }
 
-    if (!mounted) return;
+    setState(() => searching = true);
+    try {
+      String? nearestId;
+      double shortestDistance = double.infinity;
+      for (final entry in onlineDrivers.entries) {
+        final lat = (entry.value['latitude'] as num).toDouble();
+        final lng = (entry.value['longitude'] as num).toDouble();
+        final distance = Geolocator.distanceBetween(
+          passengerLocation!.latitude,
+          passengerLocation!.longitude,
+          lat,
+          lng,
+        );
+        if (distance < shortestDistance) {
+          shortestDistance = distance;
+          nearestId = entry.key;
+        }
+      }
 
-    setState(() {
-      nearestDriverId = nearestId;
-      searching = false;
-    });
+      if (nearestId == null) throw Exception('Darawal lama helin.');
+      final passenger = auth.currentUser;
+      if (passenger == null) throw Exception('Fadlan marka hore gal.');
 
-    if (nearestId != null) {
-      final driver = onlineDrivers[nearestId]!;
+      final passengerDoc = await db.collection('passengers').doc(passenger.uid).get();
+      final passengerPhone = passengerDoc.data()?['phone']?.toString() ?? '';
+
+      final driverDoc = await db.collection('drivers').doc(nearestId).get();
+      final driverName = driverDoc.data()?['name']?.toString() ?? 'Darawal';
+
+      final trip = await db.collection('trips').add({
+        'passengerUid': passenger.uid,
+        'passengerPhone': passengerPhone,
+        'driverId': nearestId,
+        'driverName': driverName,
+        'pickupLatitude': passengerLocation!.latitude,
+        'pickupLongitude': passengerLocation!.longitude,
+        'destinationLatitude': destinationLocation!.latitude,
+        'destinationLongitude': destinationLocation!.longitude,
+        'status': 'requested',
+        'requestedAt': FieldValue.serverTimestamp(),
+      });
+
+      if (!mounted) return;
+      setState(() {
+        nearestDriverId = nearestId;
+        searching = false;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Darawalka kuugu dhow: ${driver['name'] ?? 'Darawal'} '
-            '(${(shortestDistance / 1000).toStringAsFixed(2)} KM).',
-          ),
-        ),
+        SnackBar(content: Text('Dalabka taxi-ga waa la diray. Darawal: $driverName. Lambarka dalabka: ${trip.id.substring(0, 6)}')),
       );
+    } catch (e) {
+      if (mounted) {
+        setState(() => searching = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Dalabka wuu fashilmay: $e')),
+        );
+      }
     }
   }
 
@@ -578,6 +602,17 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
             color: Colors.blue,
             size: 44,
           ),
+        ),
+      );
+    }
+
+    if (destinationLocation != null) {
+      markers.add(
+        Marker(
+          point: destinationLocation!,
+          width: 52,
+          height: 52,
+          child: const Icon(Icons.flag, color: Colors.red, size: 42),
         ),
       );
     }
@@ -627,11 +662,14 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
         children: [
           FlutterMap(
             mapController: mapController,
-            options: const MapOptions(
+            options: MapOptions(
               initialCenter: hargeisaCenter,
               initialZoom: 13,
               minZoom: 10,
               maxZoom: 18,
+              onTap: (tapPosition, point) {
+                setState(() => destinationLocation = point);
+              },
             ),
             children: [
               TileLayer(
@@ -723,6 +761,11 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Khariidadda taabo meesha aad u socoto (calanka cas).',
+                  style: TextStyle(color: Colors.white70),
+                ),
                 const SizedBox(height: 10),
                 SizedBox(
                   width: double.infinity,
@@ -732,8 +775,8 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                     icon: const Icon(Icons.local_taxi),
                     label: Text(
                       searching
-                          ? 'RAADINAYA...'
-                          : 'RAADI TAXI KUU DHOW',
+                          ? 'DALABKA DIRAYA...'
+                          : 'DALBO TAXI',
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
@@ -1145,6 +1188,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
                 ),
               ),
               const SizedBox(height: 15),
+              DriverTripInbox(driverId: widget.driverId),
+              const SizedBox(height: 15),
               const Text(
                 'Markaad ONLINE tahay, goobtaada GPS-ka '
                 'waxaa lagu muujinayaa khariidadda rakaabka.',
@@ -1154,6 +1199,95 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
           ),
         ),
       ),
+    );
+  }
+}
+
+// DRIVER TRIP REQUEST INBOX
+class DriverTripInbox extends StatelessWidget {
+  final String driverId;
+  const DriverTripInbox({super.key, required this.driverId});
+
+  Future<void> respond(BuildContext context, String tripId, String status) async {
+    try {
+      await db.collection('trips').doc(tripId).update({
+        'status': status,
+        'respondedAt': FieldValue.serverTimestamp(),
+      });
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(status == 'accepted' ? 'Safarka waad aqbashay.' : 'Dalabka waad diiday.')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Jawaabta lama kaydin: $e')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: db.collection('trips').where('driverId', isEqualTo: driverId).snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Text('Dalabyada lama akhrin karo: ${snapshot.error}');
+        }
+        final requests = (snapshot.data?.docs ?? [])
+            .where((doc) => doc.data()['status'] == 'requested')
+            .toList();
+        if (requests.isEmpty) {
+          return const Card(
+            child: Padding(
+              padding: EdgeInsets.all(14),
+              child: Text('Weli dalab safar kuuma iman.'),
+            ),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: requests.map((doc) {
+            final data = doc.data();
+            return Card(
+              color: card,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('DALAB CUSUB', style: TextStyle(fontWeight: FontWeight.bold, color: green)),
+                    Text('Telefoonka rakaabka: ${data['passengerPhone'] ?? '—'}'),
+                    Text('Meesha laga qaadayo: ${data['pickupLatitude']}, ${data['pickupLongitude']}'),
+                    Text('Meesha loo socdo: ${data['destinationLatitude']}, ${data['destinationLongitude']}'),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: () => respond(context, doc.id, 'accepted'),
+                            style: ElevatedButton.styleFrom(backgroundColor: green),
+                            child: const Text('AQBAL'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => respond(context, doc.id, 'rejected'),
+                            child: const Text('DIID'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }).toList(),
+        );
+      },
     );
   }
 }
