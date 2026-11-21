@@ -810,6 +810,9 @@ class PassengerTripStatus extends StatelessWidget {
           .where('passengerUid', isEqualTo: passengerId)
           .snapshots(),
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Text('Xaaladda safarka lama akhrin karo: ${snapshot.error}');
+        }
         final docs = [...(snapshot.data?.docs ?? [])];
         if (docs.isEmpty) return const SizedBox.shrink();
         docs.sort((a, b) {
@@ -823,17 +826,36 @@ class PassengerTripStatus extends StatelessWidget {
         final status = trip['status']?.toString() ?? 'requested';
         final label = switch (status) {
           'requested' => 'Dalabkaaga waa la diray; darawalka ayaa jawaabaya.',
-          'accepted' => 'Darawalku wuu aqbalay dalabkaaga.',
+          'accepted' => 'Darawalku wuu aqbalay. Sug inta uu kuu imanayo.',
           'rejected' => 'Darawalku wuu diiday dalabka. Mar kale dalbo.',
           'ongoing' => 'Safarkaagu wuu socdaa.',
           'completed' => 'Safarkaagu wuu dhammaaday.',
           _ => 'Xaaladda safarka: $status',
         };
+        final pointsBalance = docs
+            .where((d) => d.data()['status'] == 'completed')
+            .fold<double>(0, (sum, d) =>
+                sum + ((d.data()['pointsEarned'] as num?)?.toDouble() ?? 0));
         return Card(
           color: card,
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child: Text(label, textAlign: TextAlign.center),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(label, textAlign: TextAlign.center),
+                if (status == 'completed') ...[
+                  const Divider(),
+                  Text('Masaafada: ${(((trip['distanceMeters'] as num?)?.toDouble() ?? 0) / 1000).toStringAsFixed(2)} KM'),
+                  Text('Lacagta safarka: ${money((trip['fareSLSH'] as num?) ?? 0)}'),
+                  Text('Dhibcaha safarkan: ${((trip['pointsEarned'] as num?) ?? 0).toStringAsFixed(2)}'),
+                ],
+                const SizedBox(height: 6),
+                Text('Wadarta dhibcahaaga: ${pointsBalance.toStringAsFixed(2)}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontWeight: FontWeight.bold, color: green)),
+              ],
+            ),
           ),
         );
       },
@@ -1248,88 +1270,298 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
 }
 
 // DRIVER TRIP REQUEST INBOX
-class DriverTripInbox extends StatelessWidget {
+class DriverTripInbox extends StatefulWidget {
   final String driverId;
   const DriverTripInbox({super.key, required this.driverId});
 
-  Future<void> respond(BuildContext context, String tripId, String status) async {
+  @override
+  State<DriverTripInbox> createState() => _DriverTripInboxState();
+}
+
+class _DriverTripInboxState extends State<DriverTripInbox> {
+  StreamSubscription<Position>? tripPositionSubscription;
+  String? trackingTripId;
+  Position? lastPosition;
+  bool updatingDistance = false;
+  bool actionLoading = false;
+
+  void showMessage(String value) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
+  }
+
+  Future<Position> currentPosition() async {
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      throw Exception('Daar GPS-ka si safarka loo bilaabo.');
+    }
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      throw Exception('Oggolaanshaha GPS-ka lama helin.');
+    }
+    return Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+    );
+  }
+
+  Future<void> respond(String tripId, String status) async {
+    if (actionLoading) return;
+    setState(() => actionLoading = true);
     try {
       await db.collection('trips').doc(tripId).update({
         'status': status,
         'respondedAt': FieldValue.serverTimestamp(),
       });
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(status == 'accepted' ? 'Safarka waad aqbashay.' : 'Dalabka waad diiday.')),
-        );
-      }
+      showMessage(status == 'accepted'
+          ? 'Safarka waad aqbashay.'
+          : 'Dalabka waad diiday.');
     } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Jawaabta lama kaydin: $e')),
-        );
-      }
+      showMessage('Jawaabta lama kaydin: $e');
+    } finally {
+      if (mounted) setState(() => actionLoading = false);
     }
+  }
+
+  Future<void> startTrip(String tripId) async {
+    if (actionLoading) return;
+    setState(() => actionLoading = true);
+    try {
+      final position = await currentPosition();
+      await db.collection('trips').doc(tripId).update({
+        'status': 'ongoing',
+        'startedAt': FieldValue.serverTimestamp(),
+        'startLatitude': position.latitude,
+        'startLongitude': position.longitude,
+        'lastLatitude': position.latitude,
+        'lastLongitude': position.longitude,
+        'distanceMeters': 0.0,
+        'distanceUpdatedAt': FieldValue.serverTimestamp(),
+      });
+      lastPosition = position;
+      beginTripTracking(tripId);
+      showMessage('Safarka waa la bilaabay. GPS-ku wuxuu cabbirayaa masaafada.');
+    } catch (e) {
+      showMessage('Safarka lama bilaabi karin: $e');
+    } finally {
+      if (mounted) setState(() => actionLoading = false);
+    }
+  }
+
+  void beginTripTracking(String tripId) {
+    if (trackingTripId == tripId && tripPositionSubscription != null) return;
+    tripPositionSubscription?.cancel();
+    trackingTripId = tripId;
+    tripPositionSubscription = Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 5,
+      ),
+    ).listen((position) async {
+      if (updatingDistance || trackingTripId != tripId) return;
+      final previous = lastPosition;
+      lastPosition = position;
+      if (previous == null) return;
+      if (position.accuracy > 50) return;
+      final segment = Geolocator.distanceBetween(
+        previous.latitude, previous.longitude,
+        position.latitude, position.longitude,
+      );
+      if (segment < 2 || segment > 1000) return;
+      updatingDistance = true;
+      try {
+        await db.runTransaction((transaction) async {
+          final ref = db.collection('trips').doc(tripId);
+          final snap = await transaction.get(ref);
+          final data = snap.data();
+          if (!snap.exists || data == null ||
+              data['driverId'] != widget.driverId ||
+              data['status'] != 'ongoing') return;
+          final oldDistance =
+              (data['distanceMeters'] as num?)?.toDouble() ?? 0;
+          transaction.update(ref, {
+            'distanceMeters': oldDistance + segment,
+            'lastLatitude': position.latitude,
+            'lastLongitude': position.longitude,
+            'distanceUpdatedAt': FieldValue.serverTimestamp(),
+          });
+        });
+      } catch (_) {
+        // GPS tracking continues; next valid point can update the trip.
+      } finally {
+        updatingDistance = false;
+      }
+    }, onError: (error) {
+      showMessage('GPS-ka safarka: $error');
+    });
+  }
+
+  Future<void> endTrip(String tripId) async {
+    if (actionLoading) return;
+    setState(() => actionLoading = true);
+    try {
+      final position = await currentPosition();
+      final ref = db.collection('trips').doc(tripId);
+      final snap = await ref.get();
+      final data = snap.data();
+      if (!snap.exists || data == null ||
+          data['driverId'] != widget.driverId ||
+          data['status'] != 'ongoing') {
+        throw Exception('Safarkan hadda lama dhammeystiri karo.');
+      }
+
+      var distanceMeters = (data['distanceMeters'] as num?)?.toDouble() ?? 0;
+      final lastLat = (data['lastLatitude'] as num?)?.toDouble();
+      final lastLng = (data['lastLongitude'] as num?)?.toDouble();
+      if (lastLat != null && lastLng != null && position.accuracy <= 50) {
+        final finalSegment = Geolocator.distanceBetween(
+          lastLat, lastLng, position.latitude, position.longitude,
+        );
+        if (finalSegment >= 2 && finalSegment <= 1000) {
+          distanceMeters += finalSegment;
+        }
+      }
+
+      final settings = await db.collection('settings').doc('app').get();
+      final settingsData = settings.data() ?? {};
+      final rate = (settingsData['farePerKm'] as num?)?.toDouble() ?? farePerKm;
+      final pointsRate = (settingsData['pointsPerKm'] as num?)?.toDouble() ?? 1.76;
+      final distanceKm = distanceMeters / 1000;
+      final fare = distanceKm * rate;
+      final points = distanceKm * pointsRate;
+
+      await ref.update({
+        'status': 'completed',
+        'endedAt': FieldValue.serverTimestamp(),
+        'distanceMeters': distanceMeters,
+        'finalLatitude': position.latitude,
+        'finalLongitude': position.longitude,
+        'farePerKm': rate,
+        'fareSLSH': double.parse(fare.toStringAsFixed(2)),
+        'pointsEarned': double.parse(points.toStringAsFixed(2)),
+      });
+
+      tripPositionSubscription?.cancel();
+      tripPositionSubscription = null;
+      trackingTripId = null;
+      lastPosition = null;
+      showMessage('Safarku wuu dhammaaday. Lacagta: ${money(fare)}. Dhibco: ${points.toStringAsFixed(2)}');
+    } catch (e) {
+      showMessage('Safarka lama dhammeystiri karin: $e');
+    } finally {
+      if (mounted) setState(() => actionLoading = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    tripPositionSubscription?.cancel();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: db.collection('trips').where('driverId', isEqualTo: driverId).snapshots(),
+      stream: db.collection('trips')
+          .where('driverId', isEqualTo: widget.driverId)
+          .snapshots(),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return Text('Dalabyada lama akhrin karo: ${snapshot.error}');
         }
-        final requests = (snapshot.data?.docs ?? [])
-            .where((doc) => doc.data()['status'] == 'requested')
-            .toList();
-        if (requests.isEmpty) {
-          return const Card(
-            child: Padding(
-              padding: EdgeInsets.all(14),
-              child: Text('Weli dalab safar kuuma iman.'),
-            ),
-          );
+        final docs = snapshot.data?.docs ?? [];
+        final activeTrip = docs.where((d) =>
+          d.data()['status'] == 'ongoing').firstOrNull;
+        if (activeTrip != null) {
+          beginTripTracking(activeTrip.id);
+        } else if (trackingTripId != null) {
+          tripPositionSubscription?.cancel();
+          tripPositionSubscription = null;
+          trackingTripId = null;
+          lastPosition = null;
         }
+
+        final requests = docs.where((doc) =>
+          doc.data()['status'] == 'requested').toList();
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: requests.map((doc) {
-            final data = doc.data();
-            return Card(
-              color: card,
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('DALAB CUSUB', style: TextStyle(fontWeight: FontWeight.bold, color: green)),
-                    Text('Telefoonka rakaabka: ${data['passengerPhone'] ?? '—'}'),
-                    Text('Meesha laga qaadayo: ${data['pickupLatitude']}, ${data['pickupLongitude']}'),
-                    Text('Meesha loo socdo: ${data['destinationLatitude']}, ${data['destinationLongitude']}'),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: () => respond(context, doc.id, 'accepted'),
-                            style: ElevatedButton.styleFrom(backgroundColor: green),
-                            child: const Text('AQBAL'),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => respond(context, doc.id, 'rejected'),
-                            child: const Text('DIID'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+          children: [
+            if (activeTrip != null) ...[
+              Card(
+                color: card,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text('SAFAR SOCDA',
+                          style: TextStyle(fontWeight: FontWeight.bold, color: green)),
+                      Text('Rakaab: ${activeTrip.data()['passengerPhone'] ?? '—'}'),
+                      Text('Masaafada la cabbiray: ${(((activeTrip.data()['distanceMeters'] as num?)?.toDouble() ?? 0) / 1000).toStringAsFixed(2)} KM'),
+                      const SizedBox(height: 10),
+                      ElevatedButton(
+                        onPressed: actionLoading ? null : () => endTrip(activeTrip.id),
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                        child: actionLoading
+                            ? const CircularProgressIndicator()
+                            : const Text('DHAMMAAD SAFAR'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            );
-          }).toList(),
+            ],
+            if (requests.isEmpty && activeTrip == null)
+              const Card(
+                child: Padding(
+                  padding: EdgeInsets.all(14),
+                  child: Text('Weli dalab safar kuuma iman.'),
+                ),
+              ),
+            ...requests.map((doc) {
+              final data = doc.data();
+              return Card(
+                color: card,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('DALAB CUSUB',
+                          style: TextStyle(fontWeight: FontWeight.bold, color: green)),
+                      Text('Telefoonka rakaabka: ${data['passengerPhone'] ?? '—'}'),
+                      Text('Meesha laga qaadayo: ${data['pickupLatitude']}, ${data['pickupLongitude']}'),
+                      Text('Meesha loo socdo: ${data['destinationLatitude']}, ${data['destinationLongitude']}'),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: actionLoading ? null : () => respond(doc.id, 'accepted'),
+                              style: ElevatedButton.styleFrom(backgroundColor: green),
+                              child: const Text('AQBAL'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: actionLoading ? null : () => respond(doc.id, 'rejected'),
+                              child: const Text('DIID'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+            if (activeTrip == null && requests.isEmpty)
+              const SizedBox.shrink(),
+          ],
         );
       },
     );
