@@ -826,7 +826,13 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                PassengerTripStatus(passengerId: auth.currentUser!.uid),
+                if (auth.currentUser != null)
+                  PassengerTripStatus(passengerId: auth.currentUser!.uid)
+                else
+                  const Text(
+                    'Tijaabo: si aad taxi u dalbato, marka hore ku gal lambarkaaga.',
+                    style: TextStyle(color: Colors.white70),
+                  ),
               ],
             ),
           ),
