@@ -788,11 +788,55 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                     ),
                   ),
                 ),
+                const SizedBox(height: 10),
+                PassengerTripStatus(passengerId: auth.currentUser!.uid),
               ],
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class PassengerTripStatus extends StatelessWidget {
+  final String passengerId;
+  const PassengerTripStatus({super.key, required this.passengerId});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: db.collection('trips')
+          .where('passengerUid', isEqualTo: passengerId)
+          .snapshots(),
+      builder: (context, snapshot) {
+        final docs = snapshot.data?.docs ?? [];
+        if (docs.isEmpty) return const SizedBox.shrink();
+        docs.sort((a, b) {
+          final at = a.data()['requestedAt'];
+          final bt = b.data()['requestedAt'];
+          final am = at is Timestamp ? at.millisecondsSinceEpoch : 0;
+          final bm = bt is Timestamp ? bt.millisecondsSinceEpoch : 0;
+          return bm.compareTo(am);
+        });
+        final trip = docs.first.data();
+        final status = trip['status']?.toString() ?? 'requested';
+        final label = switch (status) {
+          'requested' => 'Dalabkaaga waa la diray; darawalka ayaa jawaabaya.',
+          'accepted' => 'Darawalku wuu aqbalay dalabkaaga.',
+          'rejected' => 'Darawalku wuu diiday dalabka. Mar kale dalbo.',
+          'ongoing' => 'Safarkaagu wuu socdaa.',
+          'completed' => 'Safarkaagu wuu dhammaaday.',
+          _ => 'Xaaladda safarka: $status',
+        };
+        return Card(
+          color: card,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(label, textAlign: TextAlign.center),
+          ),
+        );
+      },
     );
   }
 }
