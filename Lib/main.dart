@@ -754,119 +754,108 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   }
 }
 
-// DRIVER REGISTRATION
+// DRIVER REGISTRATION WITH FIREBASE PHONE AUTH
 class DriverScreen extends StatefulWidget {
   const DriverScreen({super.key});
-
   @override
   State<DriverScreen> createState() => _DriverScreenState();
 }
-
 class _DriverScreenState extends State<DriverScreen> {
-  final name = TextEditingController();
-  final phone = TextEditingController();
-  final vehicle = TextEditingController();
-  final plate = TextEditingController();
-  bool loading = false;
-
+  final name=TextEditingController(), phone=TextEditingController();
+  final vehicle=TextEditingController(), plate=TextEditingController();
+  bool loading=false;
+  void message(String s){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));}
+  String normalizePhone(String input){
+    var d=input.replaceAll(RegExp(r'[^0-9]'),'');
+    if(d.startsWith('252'))d=d.substring(3);
+    if(d.startsWith('0'))d=d.substring(1);
+    return '+252$d';
+  }
   Future<void> submit() async {
-    if ([name, phone, vehicle, plate]
-        .any((c) => c.text.trim().isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Dhammaan meelaha buuxi.')),
-      );
-      return;
-    }
-
-    setState(() => loading = true);
-
-    try {
-      final doc = await db.collection('drivers').add({
-        'name': name.text.trim(),
-        'phone': phone.text.trim(),
-        'vehicle': vehicle.text.trim(),
-        'plate': plate.text.trim(),
-        'status': 'pending',
-        'online': false,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-
-      await rtdb.ref('driverStatus/${doc.id}').set('pending');
-
-      if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => DriverPendingScreen(driverId: doc.id),
-        ),
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Diiwaangelintu way fashilantay: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => loading = false);
-    }
+    if([name,phone,vehicle,plate].any((c)=>c.text.trim().isEmpty)){message('Dhammaan meelaha buuxi.');return;}
+    final normalized=normalizePhone(phone.text);
+    if(normalized.length<11||normalized.length>13){message('Telefoon sax ah geli.');return;}
+    setState(()=>loading=true);
+    try{
+      if(auth.currentUser!=null)await auth.signOut();
+      await auth.verifyPhoneNumber(phoneNumber:normalized,timeout:const Duration(seconds:60),
+        verificationCompleted:(credential)async{
+          try{
+            final user=(await auth.signInWithCredential(credential)).user!;
+            final ref=db.collection('drivers').doc(user.uid);
+            if(!(await ref.get()).exists)await ref.set({
+              'uid':user.uid,'name':name.text.trim(),'phone':normalized,
+              'vehicle':vehicle.text.trim(),'plate':plate.text.trim(),
+              'status':'pending','online':false,'createdAt':FieldValue.serverTimestamp()});
+            if(!mounted)return;
+            Navigator.pushAndRemoveUntil(context,MaterialPageRoute(builder:(_)=>DriverPendingScreen(driverId:user.uid)),(_)=>false);
+          }catch(e){message('Diiwaangelintu way fashilantay: $e');}
+        },
+        verificationFailed:(e){if(mounted)setState(()=>loading=false);message(e.message??'SMS lama diri karin.');},
+        codeSent:(id,token){
+          if(!mounted)return;setState(()=>loading=false);
+          Navigator.push(context,MaterialPageRoute(builder:(_)=>DriverOtpScreen(
+            phone:normalized,verificationId:id,name:name.text.trim(),
+            vehicle:vehicle.text.trim(),plate:plate.text.trim())));
+        },
+        codeAutoRetrievalTimeout:(_){if(mounted)setState(()=>loading=false);});
+    }catch(e){if(mounted)setState(()=>loading=false);message('Khalad: $e');}
   }
-
-  Widget field(
-    String label,
-    TextEditingController c,
-    IconData icon, {
-    TextInputType type = TextInputType.text,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: TextField(
-        controller: c,
-        keyboardType: type,
-        decoration: InputDecoration(
-          labelText: label,
-          prefixIcon: Icon(icon),
-          border: const OutlineInputBorder(),
-        ),
-      ),
-    );
-  }
-
+  Widget field(String label,TextEditingController c,IconData icon,{TextInputType type=TextInputType.text})=>
+    Padding(padding:const EdgeInsets.only(bottom:14),child:TextField(controller:c,keyboardType:type,
+      decoration:InputDecoration(labelText:label,prefixIcon:Icon(icon),border:const OutlineInputBorder())));
   @override
-  void dispose() {
-    name.dispose();
-    phone.dispose();
-    vehicle.dispose();
-    plate.dispose();
-    super.dispose();
-  }
-
+  void dispose(){name.dispose();phone.dispose();vehicle.dispose();plate.dispose();super.dispose();}
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Driver Registration')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const Icon(Icons.local_taxi, color: green, size: 65),
-          field('Magaca oo buuxa', name, Icons.person),
-          field('Telefoonka', phone, Icons.phone,
-              type: TextInputType.phone),
-          field('Nooca gaadhiga', vehicle, Icons.directions_car),
-          field('Lambarka taarikada', plate, Icons.confirmation_number),
-          SizedBox(
-            height: 55,
-            child: ElevatedButton(
-              onPressed: loading ? null : submit,
-              style: ElevatedButton.styleFrom(backgroundColor: green),
-              child: loading
-                  ? const CircularProgressIndicator()
-                  : const Text('SUBMIT APPLICATION'),
-            ),
-          ),
-        ],
-      ),
-    );
+  Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Driver Registration')),
+    body:ListView(padding:const EdgeInsets.all(20),children:[
+      const Icon(Icons.local_taxi,color:green,size:65),
+      field('Magaca oo buuxa',name,Icons.person),
+      field('Telefoonka',phone,Icons.phone,type:TextInputType.phone),
+      field('Nooca gaadhiga',vehicle,Icons.directions_car),
+      field('Lambarka taarikada',plate,Icons.confirmation_number),
+      SizedBox(height:55,child:ElevatedButton(onPressed:loading?null:submit,
+        style:ElevatedButton.styleFrom(backgroundColor:green),
+        child:loading?const CircularProgressIndicator():const Text('DIR CODSIGA + XAQIIJI TELEFOONKA'))),
+    ]));
   }
+}
+class DriverOtpScreen extends StatefulWidget {
+  final String phone,verificationId,name,vehicle,plate;
+  const DriverOtpScreen({super.key,required this.phone,required this.verificationId,
+    required this.name,required this.vehicle,required this.plate});
+  @override
+  State<DriverOtpScreen> createState()=>_DriverOtpScreenState();
+}
+class _DriverOtpScreenState extends State<DriverOtpScreen>{
+  final code=TextEditingController();bool loading=false;
+  Future<void> verify()async{
+    if(code.text.trim().length!=6){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Geli 6-da lambar ee OTP-ga.')));return;}
+    setState(()=>loading=true);
+    try{
+      final credential=PhoneAuthProvider.credential(verificationId:widget.verificationId,smsCode:code.text.trim());
+      final user=(await auth.signInWithCredential(credential)).user!;
+      final ref=db.collection('drivers').doc(user.uid);
+      if(!(await ref.get()).exists)await ref.set({
+        'uid':user.uid,'name':widget.name,'phone':widget.phone,'vehicle':widget.vehicle,
+        'plate':widget.plate,'status':'pending','online':false,'createdAt':FieldValue.serverTimestamp()});
+      if(!mounted)return;
+      Navigator.pushAndRemoveUntil(context,MaterialPageRoute(builder:(_)=>DriverPendingScreen(driverId:user.uid)),(_)=>false);
+    }on FirebaseAuthException catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.message??'OTP khaldan.')));}
+    catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Khalad: $e')));}
+    finally{if(mounted)setState(()=>loading=false);}
+  }
+  @override
+  void dispose(){code.dispose();super.dispose();}
+  @override
+  Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Xaqiijinta darawalka')),
+    body:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+      Text('OTP waxaa loo diray \${widget.phone}'),const SizedBox(height:20),
+      TextField(controller:code,keyboardType:TextInputType.number,maxLength:6,textAlign:TextAlign.center,
+        decoration:const InputDecoration(hintText:'------',border:OutlineInputBorder())),
+      SizedBox(width:double.infinity,child:ElevatedButton(onPressed:loading?null:verify,
+        child:loading?const CircularProgressIndicator():const Text('XAQIIJI'))),
+    ])));
 }
 
 // DRIVER PENDING / APPROVAL STATUS
@@ -1035,9 +1024,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
       await locationRef.set({
         'latitude': position.latitude,
         'longitude': position.longitude,
-        'name': driverData['name'] ?? 'Darawal',
-        'vehicle': driverData['vehicle'] ?? '',
-        'plate': driverData['plate'] ?? '',
         'updatedAt': ServerValue.timestamp,
       });
 
