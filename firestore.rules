@@ -36,17 +36,72 @@ service cloud.firestore {
         && request.resource.data.destinationLatitude is number
         && request.resource.data.destinationLongitude is number
         && request.resource.data.requestedAt == request.time;
+
       allow read: if isAdmin()
         || (signedIn() && resource.data.passengerUid == request.auth.uid)
         || (signedIn() && resource.data.driverId == request.auth.uid);
+
       allow update: if isAdmin()
         || (signedIn()
           && resource.data.driverId == request.auth.uid
-          && resource.data.status == 'requested'
-          && request.resource.data.status in ['accepted','rejected']
-          && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['status','respondedAt'])
-          && request.resource.data.respondedAt == request.time);
+          && (
+            (
+              resource.data.status == 'requested'
+              && request.resource.data.status in ['accepted','rejected']
+              && request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['status','respondedAt'])
+              && request.resource.data.respondedAt == request.time
+            )
+            ||
+            (
+              resource.data.status == 'accepted'
+              && request.resource.data.status == 'ongoing'
+              && request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly([
+                    'status','startedAt','startLatitude','startLongitude',
+                    'lastLatitude','lastLongitude','distanceMeters',
+                    'distanceUpdatedAt'
+                  ])
+              && request.resource.data.startedAt == request.time
+              && request.resource.data.distanceUpdatedAt == request.time
+              && request.resource.data.distanceMeters == 0
+              && request.resource.data.startLatitude is number
+              && request.resource.data.startLongitude is number
+            )
+            ||
+            (
+              resource.data.status == 'ongoing'
+              && request.resource.data.status == 'ongoing'
+              && request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly([
+                    'distanceMeters','lastLatitude','lastLongitude',
+                    'distanceUpdatedAt'
+                  ])
+              && request.resource.data.distanceMeters is number
+              && request.resource.data.distanceMeters >= resource.data.distanceMeters
+              && request.resource.data.distanceUpdatedAt == request.time
+            )
+            ||
+            (
+              resource.data.status == 'ongoing'
+              && request.resource.data.status == 'completed'
+              && request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly([
+                    'status','endedAt','distanceMeters','finalLatitude',
+                    'finalLongitude','farePerKm','fareSLSH','pointsEarned'
+                  ])
+              && request.resource.data.endedAt == request.time
+              && request.resource.data.distanceMeters is number
+              && request.resource.data.distanceMeters >= resource.data.distanceMeters
+              && request.resource.data.farePerKm is number
+              && request.resource.data.fareSLSH is number
+              && request.resource.data.pointsEarned is number
+              && request.resource.data.finalLatitude is number
+              && request.resource.data.finalLongitude is number
+            )
+          )
+        );
+
       allow delete: if isAdmin();
     }
     match /{document=**} { allow read, write: if isAdmin(); }
