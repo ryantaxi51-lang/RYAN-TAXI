@@ -754,6 +754,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
             bottom: 25,
             child: Column(
               children: [
+                const NoticeFeed(),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 15,
@@ -1269,6 +1270,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
               ),
               const SizedBox(height: 15),
               DriverTripInbox(driverId: widget.driverId),
+              const SizedBox(height: 10),
+              const NoticeFeed(),
               const SizedBox(height: 15),
               const Text(
                 'Markaad ONLINE tahay, goobtaada GPS-ka '
@@ -2175,6 +2178,34 @@ class _FareSettingsState extends State<FareSettings> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class NoticeFeed extends StatelessWidget {
+  const NoticeFeed({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: db.collection('notices')
+          .orderBy('createdAt', descending: true)
+          .limit(2)
+          .snapshots(),
+      builder: (context, snapshot) {
+        final notices = snapshot.data?.docs ?? [];
+        if (notices.isEmpty) return const SizedBox.shrink();
+        return Column(
+          children: notices.map((doc) => Card(
+            color: card,
+            child: ListTile(
+              dense: true,
+              leading: const Icon(Icons.campaign, color: green),
+              title: Text(doc.data()['message']?.toString() ?? ''),
+            ),
+          )).toList(),
+        );
+      },
     );
   }
 }
