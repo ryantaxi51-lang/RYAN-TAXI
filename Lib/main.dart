@@ -4,6 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_database/firebase_database.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,8 +23,14 @@ const adminUid = 'hXMwa0PlTSZ5Bea29qacQHRBdMc2';
 const adminEmail = 'ryanadmin@ryantaxi.app';
 const adminUsername = 'ryanadmin';
 
+const double farePerKm = 7000;
+
+// Xarunta Hargeysa
+const LatLng hargeisaCenter = LatLng(9.5624, 44.0770);
+
 final db = FirebaseFirestore.instance;
 final auth = FirebaseAuth.instance;
+final rtdb = FirebaseDatabase.instance;
 
 String money(num amount) => 'SLSH ${amount.toStringAsFixed(0)}';
 
@@ -46,7 +56,7 @@ class RyanTaxiApp extends StatelessWidget {
   }
 }
 
-// SPLASH SCREEN
+// SPLASH
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -273,7 +283,7 @@ Future<void> savePassenger(String phone) async {
   }, SetOptions(merge: true));
 }
 
-// OTP SCREEN
+// OTP
 class OtpScreen extends StatefulWidget {
   final String phone;
   final String verificationId;
@@ -380,14 +390,223 @@ class _OtpScreenState extends State<OtpScreen> {
   }
 }
 
-// CUSTOMER DASHBOARD
-// Qiimaha KM-ka iyo lacagta safarka lama tusayo rakaabka.
-class CustomerDashboard extends StatelessWidget {
+// CUSTOMER MAP
+class CustomerDashboard extends StatefulWidget {
   const CustomerDashboard({super.key});
 
-  Future<void> logout(BuildContext context) async {
+  @override
+  State<CustomerDashboard> createState() => _CustomerDashboardState();
+}
+
+class _CustomerDashboardState extends State<CustomerDashboard> {
+  final MapController mapController = MapController();
+
+  StreamSubscription<DatabaseEvent>? driverSubscription;
+  final Map<String, Map<String, dynamic>> onlineDrivers = {};
+
+  LatLng? passengerLocation;
+  bool locating = false;
+  bool searching = false;
+  String? nearestDriverId;
+
+  @override
+  void initState() {
+    super.initState();
+    listenToDrivers();
+    getPassengerLocation();
+  }
+
+  void listenToDrivers() {
+    driverSubscription =
+        rtdb.ref('onlineDrivers').onValue.listen((event) {
+      final result = <String, Map<String, dynamic>>{};
+
+      if (event.snapshot.value is Map) {
+        final raw = Map<dynamic, dynamic>.from(
+          event.snapshot.value as Map,
+        );
+
+        for (final entry in raw.entries) {
+          if (entry.value is Map) {
+            final value = Map<String, dynamic>.from(
+              entry.value as Map,
+            );
+
+            final lat = value['latitude'];
+            final lng = value['longitude'];
+
+            if (lat is num && lng is num) {
+              result[entry.key.toString()] = value;
+            }
+          }
+        }
+      }
+
+      if (mounted) {
+        setState(() {
+          onlineDrivers
+            ..clear()
+            ..addAll(result);
+        });
+      }
+    }, onError: (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('GPS-ka darawallada: $error')),
+        );
+      }
+    });
+  }
+
+  Future<void> getPassengerLocation() async {
+    if (mounted) setState(() => locating = true);
+
+    try {
+      final serviceEnabled =
+          await Geolocator.isLocationServiceEnabled();
+
+      if (!serviceEnabled) {
+        throw Exception('Daar GPS-ka telefoonka.');
+      }
+
+      LocationPermission permission =
+          await Geolocator.checkPermission();
+
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        throw Exception('Oggolaanshaha GPS-ka lama helin.');
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        passengerLocation = LatLng(
+          position.latitude,
+          position.longitude,
+        );
+      });
+
+      mapController.move(passengerLocation!, 15);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Goobtaada: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => locating = false);
+    }
+  }
+
+  Future<void> searchNearestDriver() async {
+    if (passengerLocation == null) {
+      await getPassengerLocation();
+    }
+
+    if (passengerLocation == null) return;
+
+    if (onlineDrivers.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Hadda ma jiro darawal ONLINE ah oo muuqda.'),
+        ),
+      );
+      return;
+    }
+
+    String? nearestId;
+    double shortestDistance = double.infinity;
+
+    for (final entry in onlineDrivers.entries) {
+      final lat = (entry.value['latitude'] as num).toDouble();
+      final lng = (entry.value['longitude'] as num).toDouble();
+
+      final distance = Geolocator.distanceBetween(
+        passengerLocation!.latitude,
+        passengerLocation!.longitude,
+        lat,
+        lng,
+      );
+
+      if (distance < shortestDistance) {
+        shortestDistance = distance;
+        nearestId = entry.key;
+      }
+    }
+
+    if (!mounted) return;
+
+    setState(() {
+      nearestDriverId = nearestId;
+      searching = false;
+    });
+
+    if (nearestId != null) {
+      final driver = onlineDrivers[nearestId]!;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Darawalka kuugu dhow: ${driver['name'] ?? 'Darawal'} '
+            '(${(shortestDistance / 1000).toStringAsFixed(2)} KM).',
+          ),
+        ),
+      );
+    }
+  }
+
+  List<Marker> buildMarkers() {
+    final markers = <Marker>[];
+
+    if (passengerLocation != null) {
+      markers.add(
+        Marker(
+          point: passengerLocation!,
+          width: 48,
+          height: 48,
+          child: const Icon(
+            Icons.person_pin_circle,
+            color: Colors.blue,
+            size: 44,
+          ),
+        ),
+      );
+    }
+
+    for (final entry in onlineDrivers.entries) {
+      final data = entry.value;
+      final lat = (data['latitude'] as num).toDouble();
+      final lng = (data['longitude'] as num).toDouble();
+
+      markers.add(
+        Marker(
+          point: LatLng(lat, lng),
+          width: 55,
+          height: 55,
+          child: const Icon(
+            Icons.local_taxi,
+            color: Colors.yellow,
+            size: 38,
+          ),
+        ),
+      );
+    }
+
+    return markers;
+  }
+
+  Future<void> logout() async {
     await auth.signOut();
-    if (!context.mounted) return;
+    if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const PhoneLoginScreen()),
@@ -396,70 +615,146 @@ class CustomerDashboard extends StatelessWidget {
   }
 
   @override
+  void dispose() {
+    driverSubscription?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('RYAN TAXI'),
-        actions: [
-          IconButton(
-            onPressed: () => logout(context),
-            icon: const Icon(Icons.logout),
-          ),
-        ],
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(22),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+      body: Stack(
+        children: [
+          FlutterMap(
+            mapController: mapController,
+            options: const MapOptions(
+              initialCenter: hargeisaCenter,
+              initialZoom: 13,
+              minZoom: 10,
+              maxZoom: 18,
+            ),
             children: [
-              const Icon(Icons.local_taxi, color: green, size: 100),
-              const Text(
-                'RYAN TAXI',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                ),
+              TileLayer(
+                urlTemplate:
+                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'com.ryantaxi.ryan_taxi',
               ),
-              const SizedBox(height: 15),
-              const Text(
-                'Safar ammaan ah, adeeg degdeg ah.',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 30),
-              SizedBox(
-                width: double.infinity,
-                height: 58,
-                child: ElevatedButton.icon(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Nidaamka raadinta Taxi-ga weli waa la dhisayaa.',
-                        ),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.local_taxi),
-                  label: const Text(
-                    'RAADI TAXI KUU DHOW',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: green,
-                    foregroundColor: Colors.white,
-                  ),
-                ),
+              MarkerLayer(markers: buildMarkers()),
+              RichAttributionWidget(
+                attributions: [
+                  TextSourceAttribution('© OpenStreetMap contributors'),
+                ],
               ),
             ],
           ),
-        ),
+
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    backgroundColor: Colors.black87,
+                    child: IconButton(
+                      onPressed: logout,
+                      icon: const Icon(Icons.logout, color: Colors.white),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 15,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black87,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Text(
+                        'RYAN TAXI • HARGEYSA',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  CircleAvatar(
+                    backgroundColor: Colors.black87,
+                    child: IconButton(
+                      onPressed: locating ? null : getPassengerLocation,
+                      icon: locating
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.my_location),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          Positioned(
+            left: 15,
+            right: 15,
+            bottom: 25,
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 15,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black87,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.local_taxi, color: Colors.yellow),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Darawallo ONLINE ah: ${onlineDrivers.length}',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 58,
+                  child: ElevatedButton.icon(
+                    onPressed: searching ? null : searchNearestDriver,
+                    icon: const Icon(Icons.local_taxi),
+                    label: Text(
+                      searching
+                          ? 'RAADINAYA...'
+                          : 'RAADI TAXI KUU DHOW',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: green,
+                      foregroundColor: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-// DRIVER APPLICATION
+// DRIVER REGISTRATION
 class DriverScreen extends StatefulWidget {
   const DriverScreen({super.key});
 
@@ -486,7 +781,7 @@ class _DriverScreenState extends State<DriverScreen> {
     setState(() => loading = true);
 
     try {
-      await db.collection('drivers').add({
+      final doc = await db.collection('drivers').add({
         'name': name.text.trim(),
         'phone': phone.text.trim(),
         'vehicle': vehicle.text.trim(),
@@ -496,10 +791,14 @@ class _DriverScreenState extends State<DriverScreen> {
         'createdAt': FieldValue.serverTimestamp(),
       });
 
+      await rtdb.ref('driverStatus/${doc.id}').set('pending');
+
       if (!mounted) return;
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => const DriverPendingScreen()),
+        MaterialPageRoute(
+          builder: (_) => DriverPendingScreen(driverId: doc.id),
+        ),
       );
     } catch (e) {
       if (mounted) {
@@ -512,8 +811,12 @@ class _DriverScreenState extends State<DriverScreen> {
     }
   }
 
-  Widget field(String label, TextEditingController c, IconData icon,
-      {TextInputType type = TextInputType.text}) {
+  Widget field(
+    String label,
+    TextEditingController c,
+    IconData icon, {
+    TextInputType type = TextInputType.text,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: TextField(
@@ -566,33 +869,300 @@ class _DriverScreenState extends State<DriverScreen> {
   }
 }
 
+// DRIVER PENDING / APPROVAL STATUS
 class DriverPendingScreen extends StatelessWidget {
-  const DriverPendingScreen({super.key});
+  final String driverId;
+
+  const DriverPendingScreen({
+    super.key,
+    required this.driverId,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<DatabaseEvent>(
+      stream: rtdb.ref('driverStatus/$driverId').onValue,
+      builder: (context, snapshot) {
+        final status = snapshot.data?.snapshot.value?.toString() ?? 'pending';
+
+        if (status == 'approved') {
+          return DriverHomeScreen(driverId: driverId);
+        }
+
+        if (status == 'rejected' || status == 'suspended') {
+          return Scaffold(
+            appBar: AppBar(title: const Text('RYAN TAXI - DARAWAL')),
+            body: Center(
+              child: Text(
+                status == 'rejected'
+                    ? 'Codsigaaga waa la diiday. La xiriir maamulka.'
+                    : 'Akoonka darawalnimada waa la hakiyey.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
+        }
+
+        return Scaffold(
+          appBar: AppBar(title: const Text('RYAN TAXI - DARAWAL')),
+          body: const Center(
+            child: Padding(
+              padding: EdgeInsets.all(25),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.hourglass_top, color: Colors.orange, size: 80),
+                  SizedBox(height: 20),
+                  Text(
+                    'CODSIGAAGA WAA LA HELAY',
+                    style: TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  SizedBox(height: 12),
+                  Text(
+                    'Admin-ka ayaa hubinaya xogtaada. '
+                    'Ma bilaabi kartid safar ilaa codsigaaga la ansixiyo.',
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+// DRIVER ONLINE / OFFLINE + GPS
+class DriverHomeScreen extends StatefulWidget {
+  final String driverId;
+
+  const DriverHomeScreen({
+    super.key,
+    required this.driverId,
+  });
+
+  @override
+  State<DriverHomeScreen> createState() => _DriverHomeScreenState();
+}
+
+class _DriverHomeScreenState extends State<DriverHomeScreen>
+    with WidgetsBindingObserver {
+  bool online = false;
+  bool loading = false;
+  StreamSubscription<Position>? positionSubscription;
+
+  DatabaseReference get locationRef =>
+      rtdb.ref('onlineDrivers/${widget.driverId}');
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Nooca koowaad: marka app-ku gadaal galo, darawalka OFFLINE ayuu noqonayaa.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      goOffline();
+    }
+  }
+
+  Future<bool> checkLocationPermission() async {
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      showMessage('Fadlan daar GPS-ka telefoonka.');
+      return false;
+    }
+
+    LocationPermission permission =
+        await Geolocator.checkPermission();
+
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      showMessage('App-ka u oggolow inuu isticmaalo Location.');
+      return false;
+    }
+
+    return true;
+  }
+
+  void showMessage(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text)),
+    );
+  }
+
+  Future<void> goOnline() async {
+    if (loading) return;
+
+    setState(() => loading = true);
+
+    try {
+      final statusSnapshot =
+          await rtdb.ref('driverStatus/${widget.driverId}').get();
+
+      if (statusSnapshot.value?.toString() != 'approved') {
+        showMessage('Weli laguma ansixin ama waa lagu hakiyey.');
+        return;
+      }
+
+      if (!await checkLocationPermission()) return;
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+
+      final driverDoc =
+          await db.collection('drivers').doc(widget.driverId).get();
+
+      final driverData = driverDoc.data() ?? {};
+
+      await locationRef.onDisconnect().remove();
+
+      await locationRef.set({
+        'latitude': position.latitude,
+        'longitude': position.longitude,
+        'name': driverData['name'] ?? 'Darawal',
+        'vehicle': driverData['vehicle'] ?? '',
+        'plate': driverData['plate'] ?? '',
+        'updatedAt': ServerValue.timestamp,
+      });
+
+      await db.collection('drivers').doc(widget.driverId).update({
+        'online': true,
+      });
+
+      positionSubscription?.cancel();
+
+      positionSubscription = Geolocator.getPositionStream(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 5,
+        ),
+      ).listen((position) async {
+        if (!online && !loading) return;
+
+        try {
+          await locationRef.update({
+            'latitude': position.latitude,
+            'longitude': position.longitude,
+            'updatedAt': ServerValue.timestamp,
+          });
+        } catch (_) {}
+      });
+
+      if (mounted) setState(() => online = true);
+      showMessage('Waxaad hadda tahay ONLINE.');
+    } catch (e) {
+      showMessage('ONLINE ma noqon kartid: $e');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> goOffline() async {
+    await positionSubscription?.cancel();
+    positionSubscription = null;
+
+    try {
+      await locationRef.remove();
+      await db.collection('drivers').doc(widget.driverId).update({
+        'online': false,
+      });
+    } catch (_) {}
+
+    if (mounted) setState(() => online = false);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    positionSubscription?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('RYAN TAXI - DARAWAL')),
-      body: const Center(
+      appBar: AppBar(
+        title: const Text('RYAN TAXI - DARAWAL'),
+      ),
+      body: Center(
         child: Padding(
-          padding: EdgeInsets.all(25),
+          padding: const EdgeInsets.all(25),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.hourglass_top, color: Colors.orange, size: 80),
-              SizedBox(height: 20),
-              Text(
-                'CODSIGAAGA WAA LA HELAY',
+              const Icon(
+                Icons.local_taxi,
+                color: green,
+                size: 100,
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'DARAWALKA RYAN TAXI',
                 style: TextStyle(
-                  fontSize: 21,
+                  fontSize: 23,
                   fontWeight: FontWeight.bold,
                 ),
-                textAlign: TextAlign.center,
               ),
-              SizedBox(height: 12),
+              const SizedBox(height: 20),
+              Icon(
+                online ? Icons.wifi : Icons.wifi_off,
+                color: online ? green : Colors.orange,
+                size: 55,
+              ),
+              const SizedBox(height: 10),
               Text(
-                'Admin-ka ayaa hubinaya xogtaada. '
-                'Ma bilaabi kartid safar ilaa codsigaaga la ansixiyo.',
+                online ? 'XAALADDA: ONLINE' : 'XAALADDA: OFFLINE',
+                style: TextStyle(
+                  fontSize: 20,
+                  color: online ? green : Colors.orange,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 30),
+              SizedBox(
+                width: double.infinity,
+                height: 58,
+                child: ElevatedButton(
+                  onPressed: loading
+                      ? null
+                      : online
+                          ? goOffline
+                          : goOnline,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: online ? Colors.red : green,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: loading
+                      ? const CircularProgressIndicator()
+                      : Text(
+                          online ? 'OFFLINE NOQO' : 'ONLINE NOQO',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 17,
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(height: 15),
+              const Text(
+                'Markaad ONLINE tahay, goobtaada GPS-ka '
+                'waxaa lagu muujinayaa khariidadda rakaabka.',
                 textAlign: TextAlign.center,
               ),
             ],
@@ -679,8 +1249,11 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
           padding: const EdgeInsets.all(25),
           child: Column(
             children: [
-              const Icon(Icons.admin_panel_settings,
-                  color: green, size: 90),
+              const Icon(
+                Icons.admin_panel_settings,
+                color: green,
+                size: 90,
+              ),
               const SizedBox(height: 25),
               const Text(
                 'ADMIN LOGIN',
@@ -839,7 +1412,10 @@ class AdminDashboard extends StatelessWidget {
                           return Card(
                             color: card,
                             child: ListTile(
-                              leading: const Icon(Icons.route, color: green),
+                              leading: const Icon(
+                                Icons.route,
+                                color: green,
+                              ),
                               title: Text(
                                 data['driverName']?.toString() ?? 'Darawal',
                               ),
@@ -962,6 +1538,14 @@ class DriverAdminCard extends StatelessWidget {
         'reviewedAt': FieldValue.serverTimestamp(),
       });
 
+      // Darawalka wuxuu ka akhrisanayaa xaaladdiisa RTDB.
+      await rtdb.ref('driverStatus/$id').set(status);
+
+      // Haddii la joojiyo, khariidadda waa laga saarayaa.
+      if (status != 'approved') {
+        await rtdb.ref('onlineDrivers/$id').remove();
+      }
+
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Darawalka waxaa loo beddelay: $status')),
@@ -1033,7 +1617,7 @@ class DriverAdminCard extends StatelessWidget {
   }
 }
 
-// FARE SETTINGS - ADMIN ONLY SCREEN
+// FARE SETTINGS
 class FareSettings extends StatefulWidget {
   const FareSettings({super.key});
 
@@ -1100,9 +1684,9 @@ class _FareSettingsState extends State<FareSettings> {
               stream: db.collection('settings').doc('app').snapshots(),
               builder: (context, snapshot) {
                 final value =
-                    snapshot.data?.data()?['farePerKm'] ?? 7000;
+                    snapshot.data?.data()?['farePerKm'] ?? farePerKm;
                 return Text(
-                  'Qiimaha hadda: ${money(value is num ? value : 7000)} / KM',
+                  'Qiimaha hadda: ${money(value is num ? value : farePerKm)} / KM',
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 );
               },
