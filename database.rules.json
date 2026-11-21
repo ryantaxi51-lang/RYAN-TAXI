@@ -1,0 +1,31 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "onlineDrivers": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && ((auth.uid === $uid && root.child('driverStatus').child($uid).val() === 'approved') || auth.uid === 'hXMwa0PlTSZ5Bea29qacQHRBdMc2')",
+        ".validate": "newData.hasChildren(['latitude','longitude','updatedAt'])",
+        "latitude": {
+          ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+        },
+        "longitude": {
+          ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+        },
+        "updatedAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "driverStatus": {
+      ".read": "auth != null && auth.uid === 'hXMwa0PlTSZ5Bea29qacQHRBdMc2'",
+      "$uid": {
+        ".write": "auth != null && auth.uid === 'hXMwa0PlTSZ5Bea29qacQHRBdMc2'"
+      }
+    }
+  }
+}
