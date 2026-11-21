@@ -42,7 +42,66 @@ class RyanTaxiApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const PhoneLoginScreen(),
+      home: const SplashScreen(),
+    );
+  }
+}
+
+// SPLASH SCREEN
+class SplashScreen extends StatefulWidget {
+  const SplashScreen({super.key});
+
+  @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen> {
+  Timer? splashTimer;
+
+  @override
+  void initState() {
+    super.initState();
+
+    splashTimer = Timer(const Duration(seconds: 2), () {
+      if (!mounted) return;
+
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const PhoneLoginScreen(),
+        ),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    splashTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SizedBox.expand(
+        child: Image.asset(
+          'file_0000000071348211a6686019150fff38.png',
+          fit: BoxFit.contain,
+          errorBuilder: (context, error, stackTrace) {
+            return const Center(
+              child: Text(
+                'RYAN TAXI',
+                style: TextStyle(
+                  color: Colors.yellow,
+                  fontSize: 32,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 }
