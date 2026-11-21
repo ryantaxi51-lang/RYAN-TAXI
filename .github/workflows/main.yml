@@ -84,12 +84,20 @@ jobs:
 
           content = settings.read_text()
           if "com.google.gms.google-services" not in content:
-              content = content.replace("plugins {", "plugins {\n" + settings_line, 1)
+              content = content.replace(
+                  "plugins {",
+                  "plugins {\n" + settings_line,
+                  1
+              )
           settings.write_text(content)
 
           content = app.read_text()
           if "com.google.gms.google-services" not in content:
-              content = content.replace("plugins {", "plugins {\n" + app_line, 1)
+              content = content.replace(
+                  "plugins {",
+                  "plugins {\n" + app_line,
+                  1
+              )
           app.write_text(content)
           PY
 
@@ -101,65 +109,57 @@ jobs:
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/ryan-taxi-release.jks
           test -s android/app/ryan-taxi-release.jks
 
+      - name: Verify keystore in GitHub
+        env:
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          test -n "$STORE_PASS"
+          test -n "$KEY_ALIAS"
+
+          keytool -list \
+            -storetype PKCS12 \
+            -keystore android/app/ryan-taxi-release.jks \
+            -storepass "$STORE_PASS" \
+            -alias "$KEY_ALIAS"
+
       - name: Configure permanent APK signing
         run: |
           python3 - <<'PY'
           from pathlib import Path
 
-          kts = Path("android/app/build.gradle.kts")
-          groovy = Path("android/app/build.gradle")
+          p = Path("android/app/build.gradle.kts")
 
-          if kts.exists():
-              p = kts
-              content = p.read_text()
+          if not p.exists():
+              raise SystemExit("Gradle Kotlin file not found")
 
-              signing = '''
+          content = p.read_text()
+
+          signing = '''
               signingConfigs {
                   create("release") {
                       storeFile = file("ryan-taxi-release.jks")
-                      storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                      keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                      keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                      storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
+                      keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: ""
+                      keyPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
                   }
               }
           '''
 
-              content = content.replace("android {", "android {\n" + signing, 1)
-              old = 'signingConfig = signingConfigs.getByName("debug")'
-              new = 'signingConfig = signingConfigs.getByName("release")'
-
-              if old not in content:
-                  raise SystemExit("Could not find default debug signing configuration")
-
-              content = content.replace(old, new, 1)
-
-          elif groovy.exists():
-              p = groovy
-              content = p.read_text()
-
-              signing = '''
-              signingConfigs {
-                  release {
-                      storeFile file("ryan-taxi-release.jks")
-                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
-                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
-                  }
-              }
-          '''
-
-              content = content.replace("android {", "android {\n" + signing, 1)
-
-              if "signingConfig signingConfigs.debug" not in content:
-                  raise SystemExit("Could not find default debug signing configuration")
-
+          if 'create("release")' not in content:
               content = content.replace(
-                  "signingConfig signingConfigs.debug",
-                  "signingConfig signingConfigs.release",
+                  "android {",
+                  "android {\n" + signing,
                   1
               )
-          else:
-              raise SystemExit("App Gradle file not found")
+
+          old = 'signingConfig = signingConfigs.getByName("debug")'
+          new = 'signingConfig = signingConfigs.getByName("release")'
+
+          if old in content:
+              content = content.replace(old, new, 1)
+          elif new not in content:
+              raise SystemExit("Release signing configuration not found")
 
           p.write_text(content)
           PY
@@ -168,7 +168,6 @@ jobs:
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           flutter build apk --release
 
@@ -176,7 +175,9 @@ jobs:
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -f "$APK"
+
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+
           "$APKSIGNER" verify --print-certs "$APK"
 
       - name: Upload APK
