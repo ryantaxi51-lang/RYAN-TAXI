@@ -1,4 +1,3 @@
-
 name: Build RYAN TAXI APK
 
 on:
@@ -26,34 +25,18 @@ jobs:
         with:
           channel: stable
 
-      - name: Save app files
+      - name: Check Flutter project
         run: |
-          mkdir -p /tmp/ryan
+          test -f pubspec.yaml
+          test -f android/app/google-services.json
+          test -f Lib/main.dart || test -f lib/main.dart
+
+      - name: Restore main.dart
+        run: |
+          mkdir -p lib
           if [ -f Lib/main.dart ]; then
-            cp Lib/main.dart /tmp/ryan/main.dart
-          elif [ -f lib/main.dart ]; then
-            cp lib/main.dart /tmp/ryan/main.dart
-          else
-            echo "main.dart not found"
-            exit 1
+            cp Lib/main.dart lib/main.dart
           fi
-
-          if [ -f android/app/google-services.json ]; then
-            cp android/app/google-services.json /tmp/ryan/google-services.json
-          else
-            echo "google-services.json not found"
-            exit 1
-          fi
-
-      - name: Create Flutter project
-        run: |
-          flutter create --project-name ryan_taxi --org com.ryantaxi --platforms android .
-
-      - name: Restore app and Firebase files
-        run: |
-          mkdir -p lib android/app
-          cp /tmp/ryan/main.dart lib/main.dart
-          cp /tmp/ryan/google-services.json android/app/google-services.json
 
       - name: Add Firebase packages
         run: |
@@ -84,7 +67,6 @@ jobs:
           app.write_text(content)
           PY
 
-      
       - name: Build APK
         run: flutter build apk --release
 
