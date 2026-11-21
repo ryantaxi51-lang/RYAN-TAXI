@@ -1,9 +1,9 @@
+
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:geolocator/geolocator.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -14,16 +14,15 @@ Future<void> main() async {
 const green = Color(0xFF43A653);
 const dark = Color(0xFF191919);
 const card = Color(0xFF263238);
-const double pricePerKm = 7000;
+
+const adminUid = 'hXMwa0PlTSZ5Bea29qacQHRBdMc2';
+const adminEmail = 'ryanadmin@ryantaxi.app';
+const adminUsername = 'ryanadmin';
 
 final db = FirebaseFirestore.instance;
+final auth = FirebaseAuth.instance;
 
-String money(double amount) {
-  if (amount == amount.roundToDouble()) {
-    return 'SLSH ${amount.toStringAsFixed(0)}';
-  }
-  return 'SLSH ${amount.toStringAsFixed(2)}';
-}
+String money(num amount) => 'SLSH ${amount.toStringAsFixed(0)}';
 
 class RyanTaxiApp extends StatelessWidget {
   const RyanTaxiApp({super.key});
@@ -56,27 +55,23 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen> {
-  Timer? splashTimer;
+  Timer? timer;
 
   @override
   void initState() {
     super.initState();
-
-    splashTimer = Timer(const Duration(seconds: 2), () {
+    timer = Timer(const Duration(seconds: 2), () {
       if (!mounted) return;
-
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(
-          builder: (_) => const PhoneLoginScreen(),
-        ),
+        MaterialPageRoute(builder: (_) => const PhoneLoginScreen()),
       );
     });
   }
 
   @override
   void dispose() {
-    splashTimer?.cancel();
+    timer?.cancel();
     super.dispose();
   }
 
@@ -88,18 +83,16 @@ class _SplashScreenState extends State<SplashScreen> {
         child: Image.asset(
           'file_0000000071348211a6686019150fff38.png',
           fit: BoxFit.contain,
-          errorBuilder: (context, error, stackTrace) {
-            return const Center(
-              child: Text(
-                'RYAN TAXI',
-                style: TextStyle(
-                  color: Colors.yellow,
-                  fontSize: 32,
-                  fontWeight: FontWeight.bold,
-                ),
+          errorBuilder: (_, __, ___) => const Center(
+            child: Text(
+              'RYAN TAXI',
+              style: TextStyle(
+                color: Colors.yellow,
+                fontSize: 32,
+                fontWeight: FontWeight.bold,
               ),
-            );
-          },
+            ),
+          ),
         ),
       ),
     );
@@ -127,15 +120,12 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
 
   Future<void> continueLogin() async {
     String digits = phoneController.text.replaceAll(
-      RegExp(r'[^0-9]'), '',
+      RegExp(r'[^0-9]'),
+      '',
     );
 
-    if (digits.startsWith('252')) {
-      digits = digits.substring(3);
-    }
-    if (digits.startsWith('0')) {
-      digits = digits.substring(1);
-    }
+    if (digits.startsWith('252')) digits = digits.substring(3);
+    if (digits.startsWith('0')) digits = digits.substring(1);
 
     if (digits.length < 8 || digits.length > 10) {
       message('Fadlan geli telefoon sax ah.');
@@ -146,12 +136,13 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     setState(() => loading = true);
 
     try {
-      await FirebaseAuth.instance.verifyPhoneNumber(
+      await auth.verifyPhoneNumber(
         phoneNumber: phone,
         timeout: const Duration(seconds: 60),
         verificationCompleted: (credential) async {
           try {
-            await FirebaseAuth.instance.signInWithCredential(credential);
+            await auth.signInWithCredential(credential);
+            await savePassenger(phone);
             if (!mounted) return;
             Navigator.pushAndRemoveUntil(
               context,
@@ -161,7 +152,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
               (_) => false,
             );
           } catch (e) {
-            message('Gelitaanka wuu fashilmay.');
+            message('Gelitaanka wuu fashilmay: $e');
           }
         },
         verificationFailed: (e) {
@@ -187,7 +178,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
       );
     } catch (e) {
       if (mounted) setState(() => loading = false);
-      message('Khalad ayaa dhacay. Mar kale isku day.');
+      message('Khalad ayaa dhacay: $e');
     }
   }
 
@@ -207,26 +198,11 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
             child: Column(
               children: [
                 const SizedBox(height: 35),
-                Container(
-                  width: 95,
-                  height: 95,
-                  decoration: BoxDecoration(
-                    color: green,
-                    borderRadius: BorderRadius.circular(22),
-                  ),
-                  child: const Icon(
-                    Icons.local_taxi,
-                    size: 58,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 45),
+                const Icon(Icons.local_taxi, size: 90, color: green),
+                const SizedBox(height: 35),
                 const Text(
                   'Enter your mobile number',
-                  style: TextStyle(
-                    fontSize: 25,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 25),
                 TextField(
@@ -238,69 +214,41 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                     border: OutlineInputBorder(),
                   ),
                 ),
-                const SizedBox(height: 25),
-                SizedBox(
-                  width: double.infinity,
-                  height: 58,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: green,
-                    ),
-                    onPressed: loading ? null : continueLogin,
-                    child: loading
-                        ? const CircularProgressIndicator()
-                        : const Text('Next'),
-                  ),
-                ),
-
-                // TEMPORARY DEMO BUTTON - SKIP OTP
-                const SizedBox(height: 15),
+                const SizedBox(height: 20),
                 SizedBox(
                   width: double.infinity,
                   height: 55,
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: green,
-                      side: const BorderSide(color: green),
+                  child: ElevatedButton(
+                    onPressed: loading ? null : continueLogin,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: green,
                     ),
-                    onPressed: () {
-                      Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const CustomerDashboard(),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.visibility),
-                    label: const Text('TIJAABI APP-KA'),
+                    child: loading
+                        ? const CircularProgressIndicator()
+                        : const Text('NEXT'),
                   ),
                 ),
-
-                const SizedBox(height: 30),
+                const SizedBox(height: 25),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     TextButton(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const DriverScreen(),
-                          ),
-                        );
-                      },
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const DriverScreen(),
+                        ),
+                      ),
                       child: const Text('Darawal'),
                     ),
                     const Text('|'),
                     TextButton(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const AdminLoginScreen(),
-                          ),
-                        );
-                      },
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const AdminLoginScreen(),
+                        ),
+                      ),
                       child: const Text('Maamule'),
                     ),
                   ],
@@ -314,7 +262,18 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
   }
 }
 
-// OTP
+Future<void> savePassenger(String phone) async {
+  final user = auth.currentUser;
+  if (user == null) return;
+
+  await db.collection('passengers').doc(user.uid).set({
+    'uid': user.uid,
+    'phone': phone,
+    'updatedAt': FieldValue.serverTimestamp(),
+  }, SetOptions(merge: true));
+}
+
+// OTP SCREEN
 class OtpScreen extends StatefulWidget {
   final String phone;
   final String verificationId;
@@ -330,11 +289,11 @@ class OtpScreen extends StatefulWidget {
 }
 
 class _OtpScreenState extends State<OtpScreen> {
-  final otpController = TextEditingController();
+  final controller = TextEditingController();
   bool loading = false;
 
-  Future<void> verifyOtp() async {
-    if (otpController.text.trim().length != 6) {
+  Future<void> verify() async {
+    if (controller.text.trim().length != 6) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Geli 6-da lambar ee OTP-ga.')),
       );
@@ -346,10 +305,11 @@ class _OtpScreenState extends State<OtpScreen> {
     try {
       final credential = PhoneAuthProvider.credential(
         verificationId: widget.verificationId,
-        smsCode: otpController.text.trim(),
+        smsCode: controller.text.trim(),
       );
 
-      await FirebaseAuth.instance.signInWithCredential(credential);
+      await auth.signInWithCredential(credential);
+      await savePassenger(widget.phone);
 
       if (!mounted) return;
       Navigator.pushAndRemoveUntil(
@@ -365,6 +325,12 @@ class _OtpScreenState extends State<OtpScreen> {
           SnackBar(content: Text(e.message ?? 'OTP khaldan.')),
         );
       }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Khalad: $e')),
+        );
+      }
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -372,7 +338,7 @@ class _OtpScreenState extends State<OtpScreen> {
 
   @override
   void dispose() {
-    otpController.dispose();
+    controller.dispose();
     super.dispose();
   }
 
@@ -386,11 +352,10 @@ class _OtpScreenState extends State<OtpScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const Icon(Icons.sms, color: green, size: 70),
-            const SizedBox(height: 20),
             Text('Code sent to ${widget.phone}'),
             const SizedBox(height: 25),
             TextField(
-              controller: otpController,
+              controller: controller,
               keyboardType: TextInputType.number,
               maxLength: 6,
               textAlign: TextAlign.center,
@@ -399,11 +364,10 @@ class _OtpScreenState extends State<OtpScreen> {
                 border: OutlineInputBorder(),
               ),
             ),
-            const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: loading ? null : verifyOtp,
+                onPressed: loading ? null : verify,
                 child: loading
                     ? const CircularProgressIndicator()
                     : const Text('VERIFY'),
@@ -417,8 +381,19 @@ class _OtpScreenState extends State<OtpScreen> {
 }
 
 // CUSTOMER DASHBOARD
+// Qiimaha KM-ka iyo lacagta safarka lama tusayo rakaabka.
 class CustomerDashboard extends StatelessWidget {
   const CustomerDashboard({super.key});
+
+  Future<void> logout(BuildContext context) async {
+    await auth.signOut();
+    if (!context.mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const PhoneLoginScreen()),
+      (_) => false,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -427,117 +402,54 @@ class CustomerDashboard extends StatelessWidget {
         title: const Text('RYAN TAXI'),
         actions: [
           IconButton(
-            onPressed: () async {
-              await FirebaseAuth.instance.signOut();
-              if (context.mounted) {
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const PhoneLoginScreen(),
-                  ),
-                  (_) => false,
-                );
-              }
-            },
+            onPressed: () => logout(context),
             icon: const Icon(Icons.logout),
           ),
         ],
       ),
-      body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(22),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(
-                  Icons.local_taxi,
-                  color: green,
-                  size: 100,
-                ),
-                const SizedBox(height: 20),
-                const Text(
-                  'RYAN TAXI',
-                  style: TextStyle(
-                    fontSize: 27,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 15),
-                const Text(
-                  'Safar ammaan ah, adeeg degdeg ah.',
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 35),
-                const Text(
-                  'Qiimaha: SLSH 7,000 / KM',
-                  style: TextStyle(
-                    color: green,
-                    fontSize: 19,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 25),
-                SizedBox(
-                  width: double.infinity,
-                  height: 58,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: green,
-                    ),
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const TaxiSearchScreen(),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.location_on),
-                    label: const Text('RAADI TAXI KUU DHOW'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// PASSENGER TAXI SEARCH
-class TaxiSearchScreen extends StatelessWidget {
-  const TaxiSearchScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('RAADI TAXI')),
-      body: const Center(
+      body: Center(
         child: Padding(
-          padding: EdgeInsets.all(25),
+          padding: const EdgeInsets.all(22),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.location_on, color: green, size: 85),
-              Text(
-                'HARGEYSA',
+              const Icon(Icons.local_taxi, color: green, size: 100),
+              const Text(
+                'RYAN TAXI',
                 style: TextStyle(
-                  fontSize: 25,
+                  fontSize: 28,
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              SizedBox(height: 15),
-              Text(
-                'Nidaamka helitaanka darawalka ugu dhow '
-                'weli wuxuu u baahan yahay backend-ka codsiyada safarka.',
+              const SizedBox(height: 15),
+              const Text(
+                'Safar ammaan ah, adeeg degdeg ah.',
                 textAlign: TextAlign.center,
               ),
-              SizedBox(height: 20),
-              Text(
-                'Qiimaha: SLSH 7,000 halkii KM',
-                style: TextStyle(color: green, fontSize: 18),
+              const SizedBox(height: 30),
+              SizedBox(
+                width: double.infinity,
+                height: 58,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Nidaamka raadinta Taxi-ga weli waa la dhisayaa.',
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.local_taxi),
+                  label: const Text(
+                    'RAADI TAXI KUU DHOW',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: green,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
               ),
             ],
           ),
@@ -547,7 +459,7 @@ class TaxiSearchScreen extends StatelessWidget {
   }
 }
 
-// DRIVER REGISTRATION
+// DRIVER APPLICATION
 class DriverScreen extends StatefulWidget {
   const DriverScreen({super.key});
 
@@ -562,11 +474,9 @@ class _DriverScreenState extends State<DriverScreen> {
   final plate = TextEditingController();
   bool loading = false;
 
-  Future<void> registerDriver() async {
-    if (name.text.trim().isEmpty ||
-        phone.text.trim().isEmpty ||
-        vehicle.text.trim().isEmpty ||
-        plate.text.trim().isEmpty) {
+  Future<void> submit() async {
+    if ([name, phone, vehicle, plate]
+        .any((c) => c.text.trim().isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Dhammaan meelaha buuxi.')),
       );
@@ -576,7 +486,7 @@ class _DriverScreenState extends State<DriverScreen> {
     setState(() => loading = true);
 
     try {
-      final doc = await db.collection('drivers').add({
+      await db.collection('drivers').add({
         'name': name.text.trim(),
         'phone': phone.text.trim(),
         'vehicle': vehicle.text.trim(),
@@ -587,18 +497,9 @@ class _DriverScreenState extends State<DriverScreen> {
       });
 
       if (!mounted) return;
-
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(
-          builder: (_) => DriverTripScreen(
-            driverId: doc.id,
-            driverName: name.text.trim(),
-            driverPhone: phone.text.trim(),
-            vehicle: vehicle.text.trim(),
-            plate: plate.text.trim(),
-          ),
-        ),
+        MaterialPageRoute(builder: (_) => const DriverPendingScreen()),
       );
     } catch (e) {
       if (mounted) {
@@ -611,21 +512,17 @@ class _DriverScreenState extends State<DriverScreen> {
     }
   }
 
-  Widget field(String label, TextEditingController controller,
-      IconData icon, {TextInputType type = TextInputType.text}) {
+  Widget field(String label, TextEditingController c, IconData icon,
+      {TextInputType type = TextInputType.text}) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 15),
+      padding: const EdgeInsets.only(bottom: 14),
       child: TextField(
-        controller: controller,
+        controller: c,
         keyboardType: type,
         decoration: InputDecoration(
           labelText: label,
           prefixIcon: Icon(icon),
-          filled: true,
-          fillColor: card,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
+          border: const OutlineInputBorder(),
         ),
       ),
     );
@@ -644,249 +541,123 @@ class _DriverScreenState extends State<DriverScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Driver Registration')),
-      body: SingleChildScrollView(
+      body: ListView(
         padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            const Icon(Icons.local_taxi, color: green, size: 65),
-            field('Magaca oo buuxa', name, Icons.person),
-            field('Telefoonka', phone, Icons.phone,
-                type: TextInputType.phone),
-            field('Nooca gaadhiga', vehicle, Icons.directions_car),
-            field('Lambarka taarikada', plate, Icons.confirmation_number),
-            SizedBox(
-              width: double.infinity,
-              height: 55,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: green,
-                ),
-                onPressed: loading ? null : registerDriver,
-                child: loading
-                    ? const CircularProgressIndicator()
-                    : const Text('SUBMIT APPLICATION'),
-              ),
+        children: [
+          const Icon(Icons.local_taxi, color: green, size: 65),
+          field('Magaca oo buuxa', name, Icons.person),
+          field('Telefoonka', phone, Icons.phone,
+              type: TextInputType.phone),
+          field('Nooca gaadhiga', vehicle, Icons.directions_car),
+          field('Lambarka taarikada', plate, Icons.confirmation_number),
+          SizedBox(
+            height: 55,
+            child: ElevatedButton(
+              onPressed: loading ? null : submit,
+              style: ElevatedButton.styleFrom(backgroundColor: green),
+              child: loading
+                  ? const CircularProgressIndicator()
+                  : const Text('SUBMIT APPLICATION'),
             ),
-          ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class DriverPendingScreen extends StatelessWidget {
+  const DriverPendingScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('RYAN TAXI - DARAWAL')),
+      body: const Center(
+        child: Padding(
+          padding: EdgeInsets.all(25),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.hourglass_top, color: Colors.orange, size: 80),
+              SizedBox(height: 20),
+              Text(
+                'CODSIGAAGA WAA LA HELAY',
+                style: TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.bold,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              SizedBox(height: 12),
+              Text(
+                'Admin-ka ayaa hubinaya xogtaada. '
+                'Ma bilaabi kartid safar ilaa codsigaaga la ansixiyo.',
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-// DRIVER TRIP + GPS + FARE
-class DriverTripScreen extends StatefulWidget {
-  final String driverId;
-  final String driverName;
-  final String driverPhone;
-  final String vehicle;
-  final String plate;
-
-  const DriverTripScreen({
-    super.key,
-    required this.driverId,
-    required this.driverName,
-    required this.driverPhone,
-    required this.vehicle,
-    required this.plate,
-  });
+// ADMIN LOGIN
+class AdminLoginScreen extends StatefulWidget {
+  const AdminLoginScreen({super.key});
 
   @override
-  State<DriverTripScreen> createState() => _DriverTripScreenState();
+  State<AdminLoginScreen> createState() => _AdminLoginScreenState();
 }
 
-class _DriverTripScreenState extends State<DriverTripScreen> {
-  StreamSubscription<Position>? gpsSubscription;
-  Position? lastPosition;
-  String? tripId;
-  bool active = false;
+class _AdminLoginScreenState extends State<AdminLoginScreen> {
+  final username = TextEditingController();
+  final password = TextEditingController();
   bool loading = false;
-  double distanceMeters = 0;
-  String status = 'Safar lama bilaabin.';
+  bool hidePassword = true;
 
-  double get distanceKm => distanceMeters / 1000;
-  double get fare => distanceKm * pricePerKm;
-
-  Future<bool> checkPermission() async {
-    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-
-    if (!serviceEnabled) {
-      setState(() => status = 'Fadlan shid GPS-ka telefoonka.');
-      await Geolocator.openLocationSettings();
-      return false;
-    }
-
-    LocationPermission permission = await Geolocator.checkPermission();
-
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-    }
-
-    if (permission == LocationPermission.denied ||
-        permission == LocationPermission.deniedForever) {
-      setState(() => status = 'Oggolaanshaha GPS-ka waa loo baahan yahay.');
-      return false;
-    }
-
-    return true;
+  void message(String value) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(value)),
+    );
   }
 
-  Future<void> startTrip() async {
-    if (loading || active) return;
+  Future<void> login() async {
+    if (username.text.trim() != adminUsername) {
+      message('Username-ka waa khaldan yahay.');
+      return;
+    }
+
+    if (password.text.isEmpty) {
+      message('Geli password-ka.');
+      return;
+    }
 
     setState(() => loading = true);
 
     try {
-      final allowed = await checkPermission();
-      if (!allowed) return;
-
-      final start = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.bestForNavigation,
-          timeLimit: Duration(seconds: 20),
-        ),
+      final result = await auth.signInWithEmailAndPassword(
+        email: adminEmail,
+        password: password.text,
       );
 
-      final trip = await db.collection('trips').add({
-        'driverId': widget.driverId,
-        'driverName': widget.driverName,
-        'driverPhone': widget.driverPhone,
-        'vehicle': widget.vehicle,
-        'plate': widget.plate,
-        'startLatitude': start.latitude,
-        'startLongitude': start.longitude,
-        'distanceKm': 0,
-        'pricePerKm': pricePerKm,
-        'status': 'ongoing',
-        'startTime': FieldValue.serverTimestamp(),
-      });
-
-      tripId = trip.id;
-      lastPosition = start;
-      distanceMeters = 0;
-      active = true;
-
-      gpsSubscription = Geolocator.getPositionStream(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.bestForNavigation,
-          distanceFilter: 5,
-        ),
-      ).listen((Position position) {
-        if (!active || lastPosition == null) return;
-
-        if (position.accuracy > 35) return;
-
-        final step = Geolocator.distanceBetween(
-          lastPosition!.latitude,
-          lastPosition!.longitude,
-          position.latitude,
-          position.longitude,
-        );
-
-        if (step >= 5 && step <= 500) {
-          distanceMeters += step;
-          lastPosition = position;
-
-          if (mounted) setState(() {});
-        }
-      });
-
-      setState(() {
-        status = 'Safarku wuu socdaa. GPS-ku wuu cabbirayaa.';
-      });
-    } catch (e) {
-      setState(() {
-        status = 'Safarka lama bilaabi karin: $e';
-      });
-    } finally {
-      if (mounted) setState(() => loading = false);
-    }
-  }
-
-  Future<void> endTrip() async {
-    if (!active || tripId == null || loading) return;
-
-    setState(() => loading = true);
-
-    try {
-      await gpsSubscription?.cancel();
-      gpsSubscription = null;
-      active = false;
-
-      final end = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.bestForNavigation,
-          timeLimit: Duration(seconds: 20),
-        ),
-      );
-
-      if (lastPosition != null && end.accuracy <= 35) {
-        final finalStep = Geolocator.distanceBetween(
-          lastPosition!.latitude,
-          lastPosition!.longitude,
-          end.latitude,
-          end.longitude,
-        );
-
-        if (finalStep >= 5 && finalStep <= 500) {
-          distanceMeters += finalStep;
-        }
+      if (result.user?.uid != adminUid) {
+        await auth.signOut();
+        message('Koontadani ma aha Admin-ka la oggolaaday.');
+        return;
       }
 
-      final finalKm = distanceKm;
-      final finalFare = fare;
-
-      await db.collection('trips').doc(tripId).update({
-        'endLatitude': end.latitude,
-        'endLongitude': end.longitude,
-        'distanceMeters': distanceMeters,
-        'distanceKm': finalKm,
-        'pricePerKm': pricePerKm,
-        'fareSLSH': finalFare,
-        'status': 'completed',
-        'endTime': FieldValue.serverTimestamp(),
-      });
-
-      setState(() {
-        status = 'Safarku wuu dhammaaday.';
-      });
-
       if (!mounted) return;
-
-      showDialog(
-        context: context,
-        builder: (_) => AlertDialog(
-          title: const Text('SAFARKU WUU DHAMMAADAY'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Masaafada: ${finalKm.toStringAsFixed(2)} KM'),
-              const SizedBox(height: 10),
-              Text(
-                'Lacagta: ${money(finalFare)}',
-                style: const TextStyle(
-                  color: green,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 20,
-                ),
-              ),
-              const SizedBox(height: 10),
-              const Text('Qiimaha: SLSH 7,000 / KM'),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('HAGAAG'),
-            ),
-          ],
-        ),
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const AdminDashboard()),
       );
+    } on FirebaseAuthException catch (e) {
+      message(e.message ?? 'Username ama password khaldan.');
     } catch (e) {
-      setState(() {
-        status = 'Kaydinta safarka way fashilantay: $e';
-      });
+      message('Gelitaanka wuu fashilmay: $e');
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -894,106 +665,66 @@ class _DriverTripScreenState extends State<DriverTripScreen> {
 
   @override
   void dispose() {
-    gpsSubscription?.cancel();
+    username.dispose();
+    password.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('RYAN TAXI - DARAWAL'),
-      ),
-      body: SafeArea(
+      appBar: AppBar(title: const Text('RYAN TAXI ADMIN')),
+      body: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(25),
           child: Column(
             children: [
-              const Icon(
-                Icons.local_taxi,
-                size: 75,
-                color: green,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                widget.driverName,
-                style: const TextStyle(
-                  fontSize: 22,
+              const Icon(Icons.admin_panel_settings,
+                  color: green, size: 90),
+              const SizedBox(height: 25),
+              const Text(
+                'ADMIN LOGIN',
+                style: TextStyle(
+                  fontSize: 25,
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              Text('${widget.vehicle} - ${widget.plate}'),
               const SizedBox(height: 25),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: card,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Column(
-                  children: [
-                    const Text('MASAAFADA SAFARKA'),
-                    const SizedBox(height: 10),
-                    Text(
-                      '${distanceKm.toStringAsFixed(2)} KM',
-                      style: const TextStyle(
-                        fontSize: 35,
-                        color: green,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const Divider(color: Colors.white24),
-                    const Text('LACAGTA SAFARKA'),
-                    const SizedBox(height: 8),
-                    Text(
-                      money(fare),
-                      style: const TextStyle(
-                        fontSize: 27,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    const Text('SLSH 7,000 halkii KM'),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                status,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70),
-              ),
-              const SizedBox(height: 25),
-              SizedBox(
-                width: double.infinity,
-                height: 60,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: green,
-                    foregroundColor: Colors.white,
-                  ),
-                  onPressed: loading || active ? null : startTrip,
-                  icon: const Icon(Icons.play_arrow),
-                  label: loading && !active
-                      ? const CircularProgressIndicator()
-                      : const Text('BILAAB SAFAR'),
+              TextField(
+                controller: username,
+                decoration: const InputDecoration(
+                  labelText: 'Username',
+                  prefixIcon: Icon(Icons.person),
+                  border: OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 15),
+              TextField(
+                controller: password,
+                obscureText: hidePassword,
+                decoration: InputDecoration(
+                  labelText: 'Password',
+                  prefixIcon: const Icon(Icons.lock),
+                  border: const OutlineInputBorder(),
+                  suffixIcon: IconButton(
+                    onPressed: () =>
+                        setState(() => hidePassword = !hidePassword),
+                    icon: Icon(
+                      hidePassword ? Icons.visibility : Icons.visibility_off,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 25),
               SizedBox(
                 width: double.infinity,
-                height: 60,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.red.shade800,
-                    foregroundColor: Colors.white,
-                  ),
-                  onPressed: loading || !active ? null : endTrip,
-                  icon: const Icon(Icons.stop),
-                  label: loading && active
+                height: 55,
+                child: ElevatedButton(
+                  onPressed: loading ? null : login,
+                  style: ElevatedButton.styleFrom(backgroundColor: green),
+                  child: loading
                       ? const CircularProgressIndicator()
-                      : const Text('DHAMMAAD SAFAR'),
+                      : const Text('LOGIN'),
                 ),
               ),
             ],
@@ -1004,24 +735,479 @@ class _DriverTripScreenState extends State<DriverTripScreen> {
   }
 }
 
-// ADMIN PLACEHOLDER
-class AdminLoginScreen extends StatelessWidget {
-  const AdminLoginScreen({super.key});
+// ADMIN DASHBOARD
+class AdminDashboard extends StatelessWidget {
+  const AdminDashboard({super.key});
+
+  Future<void> logout(BuildContext context) async {
+    await auth.signOut();
+    if (!context.mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const PhoneLoginScreen()),
+      (_) => false,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Admin Login')),
-      body: const Center(
-        child: Padding(
-          padding: EdgeInsets.all(25),
-          child: Text(
-            'ADMIN ACCESS\n\n'
-            'Maamulka iyo oggolaanshaha darawallada '
-            'weli waa in si ammaan ah loo dhisaa.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 19),
+      appBar: AppBar(
+        title: const Text('RYAN TAXI ADMIN'),
+        actions: [
+          IconButton(
+            onPressed: () => logout(context),
+            icon: const Icon(Icons.logout),
           ),
+        ],
+      ),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: db.collection('drivers').snapshots(),
+        builder: (context, driversSnapshot) {
+          return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: db.collection('trips').snapshots(),
+            builder: (context, tripsSnapshot) {
+              return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                stream: db.collection('passengers').snapshots(),
+                builder: (context, passengersSnapshot) {
+                  final drivers = driversSnapshot.data?.docs ?? [];
+                  final trips = tripsSnapshot.data?.docs ?? [];
+                  final passengers = passengersSnapshot.data?.docs ?? [];
+
+                  final pending = drivers.where(
+                    (d) => d.data()['status'] == 'pending',
+                  ).length;
+
+                  return ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      const Text(
+                        'KU SOO DHAWOOW MAAMULE',
+                        style: TextStyle(
+                          fontSize: 21,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 15),
+                      GridView.count(
+                        crossAxisCount: 2,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        childAspectRatio: 1.55,
+                        children: [
+                          StatCard(
+                            title: 'Darawallada',
+                            value: '${drivers.length}',
+                            icon: Icons.directions_car,
+                          ),
+                          StatCard(
+                            title: 'Sugaya ansixinta',
+                            value: '$pending',
+                            icon: Icons.pending_actions,
+                          ),
+                          StatCard(
+                            title: 'Rakaabka',
+                            value: '${passengers.length}',
+                            icon: Icons.people,
+                          ),
+                          StatCard(
+                            title: 'Safarrada',
+                            value: '${trips.length}',
+                            icon: Icons.route,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      const SectionTitle('MAAMUL DARAWALLADA'),
+                      if (drivers.isEmpty)
+                        const EmptyText('Weli darawal isma diiwaangelin.')
+                      else
+                        ...drivers.map((doc) => DriverAdminCard(
+                              id: doc.id,
+                              data: doc.data(),
+                            )),
+                      const SizedBox(height: 20),
+                      const SectionTitle('QIIMAHA SAFARKA'),
+                      const FareSettings(),
+                      const SizedBox(height: 20),
+                      const SectionTitle('SAFARRADA'),
+                      if (trips.isEmpty)
+                        const EmptyText('Weli safar lama diiwaangelin.')
+                      else
+                        ...trips.map((doc) {
+                          final data = doc.data();
+                          return Card(
+                            color: card,
+                            child: ListTile(
+                              leading: const Icon(Icons.route, color: green),
+                              title: Text(
+                                data['driverName']?.toString() ?? 'Darawal',
+                              ),
+                              subtitle: Text(
+                                'Xaalad: ${data['status'] ?? 'unknown'}',
+                              ),
+                              trailing: Text(
+                                data['fareSLSH'] == null
+                                    ? '—'
+                                    : money(data['fareSLSH'] as num),
+                              ),
+                            ),
+                          );
+                        }),
+                      const SizedBox(height: 20),
+                      const SectionTitle('OGEYSIIS'),
+                      const NoticeCreator(),
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+class StatCard extends StatelessWidget {
+  final String title;
+  final String value;
+  final IconData icon;
+
+  const StatCard({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      color: card,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: green, size: 27),
+            const SizedBox(height: 7),
+            Text(
+              value,
+              style: const TextStyle(
+                fontSize: 23,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            Text(title, textAlign: TextAlign.center),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class SectionTitle extends StatelessWidget {
+  final String title;
+  const SectionTitle(this.title, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        title,
+        style: const TextStyle(
+          color: green,
+          fontSize: 17,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+}
+
+class EmptyText extends StatelessWidget {
+  final String text;
+  const EmptyText(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Text(text, style: const TextStyle(color: Colors.white70)),
+    );
+  }
+}
+
+// DRIVER APPROVAL
+class DriverAdminCard extends StatelessWidget {
+  final String id;
+  final Map<String, dynamic> data;
+
+  const DriverAdminCard({
+    super.key,
+    required this.id,
+    required this.data,
+  });
+
+  Future<void> changeStatus(
+    BuildContext context,
+    String status,
+  ) async {
+    try {
+      await db.collection('drivers').doc(id).update({
+        'status': status,
+        'online': false,
+        'reviewedAt': FieldValue.serverTimestamp(),
+      });
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Darawalka waxaa loo beddelay: $status')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Khalad: $e')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = data['status']?.toString() ?? 'pending';
+
+    return Card(
+      color: card,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              data['name']?.toString() ?? 'Magac la’aan',
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 17,
+              ),
+            ),
+            Text('Telefoon: ${data['phone'] ?? '—'}'),
+            Text('Gaadhi: ${data['vehicle'] ?? '—'}'),
+            Text('Taariko: ${data['plate'] ?? '—'}'),
+            const SizedBox(height: 6),
+            Text('Xaalad: $status'),
+            if (status == 'pending')
+              Wrap(
+                spacing: 8,
+                children: [
+                  ElevatedButton(
+                    onPressed: () => changeStatus(context, 'approved'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: green,
+                    ),
+                    child: const Text('ANSIXI'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => changeStatus(context, 'rejected'),
+                    child: const Text('DIID'),
+                  ),
+                ],
+              ),
+            if (status == 'approved')
+              OutlinedButton(
+                onPressed: () => changeStatus(context, 'suspended'),
+                child: const Text('JOOJI DARAWALKA'),
+              ),
+            if (status == 'suspended')
+              ElevatedButton(
+                onPressed: () => changeStatus(context, 'approved'),
+                child: const Text('DIB U FUR'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// FARE SETTINGS - ADMIN ONLY SCREEN
+class FareSettings extends StatefulWidget {
+  const FareSettings({super.key});
+
+  @override
+  State<FareSettings> createState() => _FareSettingsState();
+}
+
+class _FareSettingsState extends State<FareSettings> {
+  final controller = TextEditingController();
+  bool loading = false;
+
+  Future<void> saveFare() async {
+    final value = num.tryParse(controller.text.trim());
+
+    if (value == null || value <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Geli qiime sax ah.')),
+      );
+      return;
+    }
+
+    setState(() => loading = true);
+
+    try {
+      await db.collection('settings').doc('app').set({
+        'farePerKm': value,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      controller.clear();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Qiimaha waa la kaydiyey.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Kaydintu way fashilantay: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      color: card,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+              stream: db.collection('settings').doc('app').snapshots(),
+              builder: (context, snapshot) {
+                final value =
+                    snapshot.data?.data()?['farePerKm'] ?? 7000;
+                return Text(
+                  'Qiimaha hadda: ${money(value is num ? value : 7000)} / KM',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Qiime cusub halkii KM (SLSH)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: loading ? null : saveFare,
+                child: loading
+                    ? const CircularProgressIndicator()
+                    : const Text('KAYDI QIIMAHA'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ADMIN NOTICES
+class NoticeCreator extends StatefulWidget {
+  const NoticeCreator({super.key});
+
+  @override
+  State<NoticeCreator> createState() => _NoticeCreatorState();
+}
+
+class _NoticeCreatorState extends State<NoticeCreator> {
+  final controller = TextEditingController();
+  bool loading = false;
+
+  Future<void> sendNotice() async {
+    final text = controller.text.trim();
+    if (text.isEmpty) return;
+
+    setState(() => loading = true);
+
+    try {
+      await db.collection('notices').add({
+        'message': text,
+        'createdAt': FieldValue.serverTimestamp(),
+        'createdBy': auth.currentUser?.uid,
+      });
+      controller.clear();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Ogeysiiska waa la kaydiyey.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Khalad: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      color: card,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          children: [
+            TextField(
+              controller: controller,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Qor ogeysiiska',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: loading ? null : sendNotice,
+                child: loading
+                    ? const CircularProgressIndicator()
+                    : const Text('DIR OGEYSIIS'),
+              ),
+            ),
+          ],
         ),
       ),
     );
