@@ -1,7 +1,9 @@
-
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
   runApp(const RyanTaxiApp());
 }
 
@@ -31,7 +33,7 @@ class RyanTaxiApp extends StatelessWidget {
   }
 }
 
-// STEP 2: CUSTOMER PHONE LOGIN
+// CUSTOMER PHONE LOGIN
 class PhoneLoginScreen extends StatefulWidget {
   const PhoneLoginScreen({super.key});
 
@@ -79,8 +81,6 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
             child: Column(
               children: [
                 const SizedBox(height: 30),
-
-                // RYAN TAXI LOGO PLACEHOLDER
                 Container(
                   width: 95,
                   height: 95,
@@ -94,9 +94,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                     color: Colors.white,
                   ),
                 ),
-
                 const SizedBox(height: 55),
-
                 const Text(
                   'Enter your mobile number',
                   textAlign: TextAlign.center,
@@ -106,9 +104,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-
                 const SizedBox(height: 28),
-
                 Container(
                   height: 75,
                   padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -156,9 +152,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                     ],
                   ),
                 ),
-
                 const SizedBox(height: 30),
-
                 SizedBox(
                   width: double.infinity,
                   height: 62,
@@ -177,9 +171,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 25),
-
                 const Text(
                   'If you are creating a new account, Terms & Conditions '
                   'and Privacy Policy will apply. You can also set up '
@@ -190,10 +182,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                     fontSize: 14,
                   ),
                 ),
-
                 const SizedBox(height: 55),
-
-                // SEPARATE DRIVER AND ADMIN ACCESS
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -327,7 +316,7 @@ class _OtpScreenState extends State<OtpScreen> {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text(
-                        'OTP-ga dhabta ah weli Firebase kuma xidhna.',
+                        'OTP-ga dhabta ah weli lama hawlgelin.',
                       ),
                     ),
                   );
@@ -342,7 +331,7 @@ class _OtpScreenState extends State<OtpScreen> {
   }
 }
 
-// STEP 3: CUSTOMER DASHBOARD
+// CUSTOMER DASHBOARD
 class CustomerDashboard extends StatelessWidget {
   const CustomerDashboard({super.key});
 
@@ -590,8 +579,12 @@ class _DriverScreenState extends State<DriverScreen> {
     super.dispose();
   }
 
-  Widget field(String label, TextEditingController controller,
-      IconData icon, {TextInputType type = TextInputType.text}) {
+  Widget field(
+    String label,
+    TextEditingController controller,
+    IconData icon, {
+    TextInputType type = TextInputType.text,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: TextField(
@@ -625,10 +618,18 @@ class _DriverScreenState extends State<DriverScreen> {
             const Icon(Icons.local_taxi, size: 65, color: green),
             const SizedBox(height: 20),
             field('Full name', name, Icons.person),
-            field('Phone number', phone, Icons.phone,
-                type: TextInputType.phone),
+            field(
+              'Phone number',
+              phone,
+              Icons.phone,
+              type: TextInputType.phone,
+            ),
             field('Vehicle type', vehicle, Icons.directions_car),
-            field('Vehicle plate number', plate, Icons.confirmation_number),
+            field(
+              'Vehicle plate number',
+              plate,
+              Icons.confirmation_number,
+            ),
             const SizedBox(height: 15),
             SizedBox(
               width: double.infinity,
