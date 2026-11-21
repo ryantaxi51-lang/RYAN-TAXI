@@ -21,7 +21,34 @@ service cloud.firestore {
     }
     match /settings/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
     match /notices/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
-    match /trips/{id} { allow read, write: if isAdmin(); }
+    match /trips/{id} {
+      allow create: if signedIn()
+        && request.resource.data.passengerUid == request.auth.uid
+        && request.resource.data.status == 'requested'
+        && request.resource.data.keys().hasOnly([
+          'passengerUid','passengerPhone','driverId','driverName',
+          'pickupLatitude','pickupLongitude',
+          'destinationLatitude','destinationLongitude',
+          'status','requestedAt'
+        ])
+        && request.resource.data.pickupLatitude is number
+        && request.resource.data.pickupLongitude is number
+        && request.resource.data.destinationLatitude is number
+        && request.resource.data.destinationLongitude is number
+        && request.resource.data.requestedAt == request.time;
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.passengerUid == request.auth.uid)
+        || (signedIn() && resource.data.driverId == request.auth.uid);
+      allow update: if isAdmin()
+        || (signedIn()
+          && resource.data.driverId == request.auth.uid
+          && resource.data.status == 'requested'
+          && request.resource.data.status in ['accepted','rejected']
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['status','respondedAt'])
+          && request.resource.data.respondedAt == request.time);
+      allow delete: if isAdmin();
+    }
     match /{document=**} { allow read, write: if isAdmin(); }
   }
 }
