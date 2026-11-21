@@ -859,6 +859,9 @@ class PassengerTripStatus extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(label, textAlign: TextAlign.center),
+                if (trip['driverName'] != null)
+                  Text('Darawalka: ${trip['driverName']}',
+                      textAlign: TextAlign.center),
                 if (status == 'completed') ...[
                   const Divider(),
                   Text('Masaafada: ${(((trip['distanceMeters'] as num?)?.toDouble() ?? 0) / 1000).toStringAsFixed(2)} KM'),
@@ -1880,7 +1883,10 @@ class AdminDashboard extends StatelessWidget {
                             child: ListTile(
                               leading: const Icon(Icons.person, color: green),
                               title: Text(phone),
-                              subtitle: Text('UID: ${doc.id}'),
+                              subtitle: Text(
+                                'UID: ${doc.id}'
+                                '\nDhibcaha: ${trips.where((t) => t.data()['passengerUid'] == doc.id && t.data()['status'] == 'completed').fold<double>(0, (sum, t) => sum + ((t.data()['pointsEarned'] as num?)?.toDouble() ?? 0)).toStringAsFixed(2)}',
+                              ),
                             ),
                           );
                         }),
