@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -194,6 +193,30 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                         : const Text('Next'),
                   ),
                 ),
+
+                // TEMPORARY DEMO BUTTON - SKIP OTP
+                const SizedBox(height: 15),
+                SizedBox(
+                  width: double.infinity,
+                  height: 55,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: green,
+                      side: const BorderSide(color: green),
+                    ),
+                    onPressed: () {
+                      Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const CustomerDashboard(),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.visibility),
+                    label: const Text('TIJAABI APP-KA'),
+                  ),
+                ),
+
                 const SizedBox(height: 30),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -692,7 +715,6 @@ class _DriverTripScreenState extends State<DriverTripScreen> {
       ).listen((Position position) {
         if (!active || lastPosition == null) return;
 
-        // Ka fogow GPS points aan sax ahayn.
         if (position.accuracy > 35) return;
 
         final step = Geolocator.distanceBetween(
@@ -702,7 +724,6 @@ class _DriverTripScreenState extends State<DriverTripScreen> {
           position.longitude,
         );
 
-        // Ka fogow dhaqdhaqaaqyada yaryar ee GPS-ku khaldo.
         if (step >= 5 && step <= 500) {
           distanceMeters += step;
           lastPosition = position;
