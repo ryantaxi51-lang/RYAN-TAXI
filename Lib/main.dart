@@ -1169,6 +1169,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
 
       await locationRef.onDisconnect().remove();
 
+      // Set Firestore availability before publishing the location marker.
+      await db.collection('drivers').doc(widget.driverId).update({
+        'online': true,
+      });
+
       lastKnownPosition = position;
       await locationRef.set({
         'latitude': position.latitude,
@@ -1187,10 +1192,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
             'updatedAt': ServerValue.timestamp,
           });
         } catch (_) {}
-      });
-
-      await db.collection('drivers').doc(widget.driverId).update({
-        'online': true,
       });
 
       positionSubscription?.cancel();
@@ -1216,6 +1217,12 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
       if (mounted) setState(() => online = true);
       showMessage('Waxaad hadda tahay ONLINE.');
     } catch (e) {
+      try {
+        await locationRef.remove();
+        await db.collection('drivers').doc(widget.driverId).update({
+          'online': false,
+        });
+      } catch (_) {}
       showMessage('ONLINE ma noqon kartid: $e');
     } finally {
       if (mounted) setState(() => loading = false);
