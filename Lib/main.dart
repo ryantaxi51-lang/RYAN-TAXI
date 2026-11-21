@@ -641,9 +641,9 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
           point: LatLng(lat, lng),
           width: 55,
           height: 55,
-          child: const Icon(
+          child: Icon(
             Icons.local_taxi,
-            color: Colors.yellow,
+            color: entry.key == nearestDriverId ? green : Colors.yellow,
             size: 38,
           ),
         ),
@@ -1346,6 +1346,17 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
     if (actionLoading) return;
     setState(() => actionLoading = true);
     try {
+      if (status == 'accepted') {
+        final currentTrips = await db.collection('trips')
+            .where('driverId', isEqualTo: widget.driverId)
+            .get();
+        final alreadyBusy = currentTrips.docs.any((doc) =>
+            doc.id != tripId &&
+            ['accepted', 'ongoing'].contains(doc.data()['status']));
+        if (alreadyBusy) {
+          throw Exception('Waxaad hore u haysataa safar aad aqbashay ama socda.');
+        }
+      }
       await db.collection('trips').doc(tripId).update({
         'status': status,
         'respondedAt': FieldValue.serverTimestamp(),
