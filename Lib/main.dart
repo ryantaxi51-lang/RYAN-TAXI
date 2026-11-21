@@ -1839,6 +1839,23 @@ class AdminDashboard extends StatelessWidget {
                               data: doc.data(),
                             )),
                       const SizedBox(height: 20),
+                      const SectionTitle('MAAMUL RAKAABKA'),
+                      if (passengers.isEmpty)
+                        const EmptyText('Weli rakaab isma diiwaangelin.')
+                      else
+                        ...passengers.map((doc) {
+                          final data = doc.data();
+                          final phone = data['phone']?.toString() ?? '—';
+                          return Card(
+                            color: card,
+                            child: ListTile(
+                              leading: const Icon(Icons.person, color: green),
+                              title: Text(phone),
+                              subtitle: Text('UID: ${doc.id}'),
+                            ),
+                          );
+                        }),
+                      const SizedBox(height: 20),
                       const SectionTitle('QIIMAHA SAFARKA'),
                       const FareSettings(),
                       const SizedBox(height: 20),
@@ -1859,7 +1876,10 @@ class AdminDashboard extends StatelessWidget {
                                 data['driverName']?.toString() ?? 'Darawal',
                               ),
                               subtitle: Text(
-                                'Xaalad: ${data['status'] ?? 'unknown'}',
+                                'Rakaab: ${data['passengerPhone'] ?? '—'}'
+                                '\nXaalad: ${data['status'] ?? 'unknown'}'
+                                '\nMasaafad: ${(((data['distanceMeters'] as num?)?.toDouble() ?? 0) / 1000).toStringAsFixed(2)} KM'
+                                '\nDhibco: ${data['pointsEarned'] ?? 0}',
                               ),
                               trailing: Text(
                                 data['fareSLSH'] == null
