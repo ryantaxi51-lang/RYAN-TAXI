@@ -26,26 +26,37 @@ jobs:
         with:
           channel: stable
 
+      - name: Check RYAN TAXI files
+        run: |
+          test -f pubspec.yaml
+          test -f file_00000000ac0082079c868c75b27c5181.png
+          test -f file_0000000071348211a6686019150fff38.png
+
+          if [ -f lib/main.dart ]; then
+            echo "main.dart found"
+          elif [ -f Lib/main.dart ]; then
+            echo "main.dart found in Lib"
+          else
+            echo "ERROR: main.dart not found"
+            exit 1
+          fi
+
+          test -f android/app/google-services.json || test -f android/google-services.json
+
       - name: Save RYAN TAXI files
         run: |
           mkdir -p /tmp/ryan
 
           if [ -f Lib/main.dart ]; then
             cp Lib/main.dart /tmp/ryan/main.dart
-          elif [ -f lib/main.dart ]; then
-            cp lib/main.dart /tmp/ryan/main.dart
           else
-            echo "ERROR: main.dart not found"
-            exit 1
+            cp lib/main.dart /tmp/ryan/main.dart
           fi
 
           if [ -f android/app/google-services.json ]; then
             cp android/app/google-services.json /tmp/ryan/google-services.json
-          elif [ -f android/google-services.json ]; then
-            cp android/google-services.json /tmp/ryan/google-services.json
           else
-            echo "ERROR: google-services.json not found"
-            exit 1
+            cp android/google-services.json /tmp/ryan/google-services.json
           fi
 
       - name: Create Android project files
@@ -88,8 +99,11 @@ jobs:
           print("GPS permissions configured successfully.")
           PY
 
-      - name: Install Firebase packages
+      - name: Install Flutter packages
         run: flutter pub get
+
+      - name: Generate RYAN TAXI App Icon
+        run: dart run flutter_launcher_icons
 
       - name: Configure Firebase plugin
         run: |
