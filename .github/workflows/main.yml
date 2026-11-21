@@ -149,8 +149,43 @@ jobs:
           app.write_text(content)
           PY
 
-      - name: Build debug APK
-        run: flutter build apk --debug
+      # DEVELOPMENT SIGNING ONLY:
+      # Cache one stable Android debug keystore so consecutive test APKs
+      # are signed with the same certificate. For a public production release,
+      # replace this with a private release keystore stored in GitHub Secrets.
+      - name: Restore stable debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: ryan-taxi-debug-signing-v1-${{ runner.os }}
+
+      - name: Create stable debug signing key if missing
+        run: |
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore ~/.android/debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=RYAN TAXI,C=SO"
+          fi
+
+      - name: Verify Android application ID
+        run: |
+          grep -R 'applicationId' android/app/build.gradle* || true
+          grep -R 'namespace' android/app/build.gradle* || true
+
+      - name: Build update-compatible debug APK
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          flutter build apk --debug \
+            --build-name="1.0.${BUILD_NUMBER}" \
+            --build-number="${BUILD_NUMBER}"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
