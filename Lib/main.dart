@@ -2063,31 +2063,40 @@ class FareSettings extends StatefulWidget {
 
 class _FareSettingsState extends State<FareSettings> {
   final controller = TextEditingController();
+  final pointsController = TextEditingController();
   bool loading = false;
 
   Future<void> saveFare() async {
     final value = num.tryParse(controller.text.trim());
+    final pointsRate = num.tryParse(pointsController.text.trim());
 
     if (value == null || value <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Geli qiime sax ah.')),
+        const SnackBar(content: Text('Geli qiime sax ah halkii KM.')),
+      );
+      return;
+    }
+    if (pointsRate == null || pointsRate < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Geli dhibco sax ah halkii KM.')),
       );
       return;
     }
 
     setState(() => loading = true);
-
     try {
       await db.collection('settings').doc('app').set({
         'farePerKm': value,
+        'pointsPerKm': pointsRate,
         'updatedAt': FieldValue.serverTimestamp(),
+        'updatedBy': auth.currentUser?.uid,
       }, SetOptions(merge: true));
 
       controller.clear();
-
+      pointsController.clear();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Qiimaha waa la kaydiyey.')),
+          const SnackBar(content: Text('Qiimaha iyo dhibcaha waa la kaydiyey.')),
         );
       }
     } catch (e) {
@@ -2104,6 +2113,7 @@ class _FareSettingsState extends State<FareSettings> {
   @override
   void dispose() {
     controller.dispose();
+    pointsController.dispose();
     super.dispose();
   }
 
@@ -2119,20 +2129,36 @@ class _FareSettingsState extends State<FareSettings> {
             StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
               stream: db.collection('settings').doc('app').snapshots(),
               builder: (context, snapshot) {
-                final value =
-                    snapshot.data?.data()?['farePerKm'] ?? farePerKm;
-                return Text(
-                  'Qiimaha hadda: ${money(value is num ? value : farePerKm)} / KM',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                final settings = snapshot.data?.data() ?? {};
+                final value = settings['farePerKm'];
+                final points = settings['pointsPerKm'];
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Qiimaha hadda: ${money(value is num ? value : farePerKm)} / KM',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    Text('Dhibcaha hadda: ${(points is num ? points : 1.76).toStringAsFixed(2)} / KM'),
+                  ],
                 );
               },
             ),
             const SizedBox(height: 12),
             TextField(
               controller: controller,
-              keyboardType: TextInputType.number,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: const InputDecoration(
-                labelText: 'Qiime cusub halkii KM (SLSH)',
+                labelText: 'Qiime halkii KM (SLSH)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: pointsController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Dhibco halkii KM',
                 border: OutlineInputBorder(),
               ),
             ),
@@ -2143,7 +2169,7 @@ class _FareSettingsState extends State<FareSettings> {
                 onPressed: loading ? null : saveFare,
                 child: loading
                     ? const CircularProgressIndicator()
-                    : const Text('KAYDI QIIMAHA'),
+                    : const Text('KAYDI QIIMAHA IYO Dhibcaha'),
               ),
             ),
           ],
