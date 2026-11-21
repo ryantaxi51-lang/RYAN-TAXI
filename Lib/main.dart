@@ -24,7 +24,6 @@ const adminEmail = 'ryanadmin@ryantaxi.app';
 const adminUsername = 'ryanadmin';
 
 const double farePerKm = 7000;
-const double usdValuePerPoint = 0.13 / 31.99;
 
 // Xarunta Hargeysa
 const LatLng hargeisaCenter = LatLng(9.5624, 44.0770);
@@ -277,14 +276,7 @@ Future<void> savePassenger(String phone) async {
   final user = auth.currentUser;
   if (user == null) return;
 
-  final ref = db.collection('passengers').doc(user.uid);
-  final existing = await ref.get();
-  if (existing.data()?['blocked'] == true) {
-    await auth.signOut();
-    throw Exception('Akoonka rakaabka waxaa hakiyey maamulka.');
-  }
-
-  await ref.set({
+  await db.collection('passengers').doc(user.uid).set({
     'uid': user.uid,
     'phone': phone,
     'updatedAt': FieldValue.serverTimestamp(),
@@ -444,14 +436,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
             final lat = value['latitude'];
             final lng = value['longitude'];
 
-            final updatedAt = value['updatedAt'];
-            final ageMs = updatedAt is num
-                ? DateTime.now().millisecondsSinceEpoch - updatedAt.toInt()
-                : 999999999;
-            if (lat is num && lng is num &&
-                lat >= -90 && lat <= 90 &&
-                lng >= -180 && lng <= 180 &&
-                ageMs >= 0 && ageMs <= 75000) {
+            if (lat is num && lng is num) {
               result[entry.key.toString()] = value;
             }
           }
@@ -656,9 +641,9 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
           point: LatLng(lat, lng),
           width: 55,
           height: 55,
-          child: Icon(
+          child: const Icon(
             Icons.local_taxi,
-            color: entry.key == nearestDriverId ? green : Colors.yellow,
+            color: Colors.yellow,
             size: 38,
           ),
         ),
@@ -874,9 +859,6 @@ class PassengerTripStatus extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(label, textAlign: TextAlign.center),
-                if (trip['driverName'] != null)
-                  Text('Darawalka: ${trip['driverName']}',
-                      textAlign: TextAlign.center),
                 if (status == 'completed') ...[
                   const Divider(),
                   Text('Masaafada: ${(((trip['distanceMeters'] as num?)?.toDouble() ?? 0) / 1000).toStringAsFixed(2)} KM'),
@@ -887,11 +869,6 @@ class PassengerTripStatus extends StatelessWidget {
                 Text('Wadarta dhibcahaaga: ${pointsBalance.toStringAsFixed(2)}',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontWeight: FontWeight.bold, color: green)),
-                Text('Qiimaha dhibcaha: ${(pointsBalance * usdValuePerPoint).toStringAsFixed(2)} USD',
-                    textAlign: TextAlign.center),
-                if (status == 'completed')
-                  const Text('Cabasho ama caawimo: 3000',
-                      textAlign: TextAlign.center),
               ],
             ),
           ),
@@ -1090,8 +1067,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
   bool online = false;
   bool loading = false;
   StreamSubscription<Position>? positionSubscription;
-  Timer? heartbeatTimer;
-  Position? lastKnownPosition;
 
   DatabaseReference get locationRef =>
       rtdb.ref('onlineDrivers/${widget.driverId}');
@@ -1169,29 +1144,14 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
 
       await locationRef.onDisconnect().remove();
 
-      // Set Firestore availability before publishing the location marker.
-      await db.collection('drivers').doc(widget.driverId).update({
-        'online': true,
-      });
-
-      lastKnownPosition = position;
       await locationRef.set({
         'latitude': position.latitude,
         'longitude': position.longitude,
         'updatedAt': ServerValue.timestamp,
       });
 
-      heartbeatTimer?.cancel();
-      heartbeatTimer = Timer.periodic(const Duration(seconds: 20), (_) async {
-        final latest = lastKnownPosition;
-        if (latest == null || !online) return;
-        try {
-          await locationRef.update({
-            'latitude': latest.latitude,
-            'longitude': latest.longitude,
-            'updatedAt': ServerValue.timestamp,
-          });
-        } catch (_) {}
+      await db.collection('drivers').doc(widget.driverId).update({
+        'online': true,
       });
 
       positionSubscription?.cancel();
@@ -1203,7 +1163,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
         ),
       ).listen((position) async {
         if (!online && !loading) return;
-        lastKnownPosition = position;
 
         try {
           await locationRef.update({
@@ -1217,12 +1176,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
       if (mounted) setState(() => online = true);
       showMessage('Waxaad hadda tahay ONLINE.');
     } catch (e) {
-      try {
-        await locationRef.remove();
-        await db.collection('drivers').doc(widget.driverId).update({
-          'online': false,
-        });
-      } catch (_) {}
       showMessage('ONLINE ma noqon kartid: $e');
     } finally {
       if (mounted) setState(() => loading = false);
@@ -1230,9 +1183,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
   }
 
   Future<void> goOffline() async {
-    heartbeatTimer?.cancel();
-    heartbeatTimer = null;
-    lastKnownPosition = null;
     await positionSubscription?.cancel();
     positionSubscription = null;
 
@@ -1260,7 +1210,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    heartbeatTimer?.cancel();
     positionSubscription?.cancel();
     super.dispose();
   }
@@ -1397,17 +1346,6 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
     if (actionLoading) return;
     setState(() => actionLoading = true);
     try {
-      if (status == 'accepted') {
-        final currentTrips = await db.collection('trips')
-            .where('driverId', isEqualTo: widget.driverId)
-            .get();
-        final alreadyBusy = currentTrips.docs.any((doc) =>
-            doc.id != tripId &&
-            ['accepted', 'ongoing'].contains(doc.data()['status']));
-        if (alreadyBusy) {
-          throw Exception('Waxaad hore u haysataa safar aad aqbashay ama socda.');
-        }
-      }
       await db.collection('trips').doc(tripId).update({
         'status': status,
         'respondedAt': FieldValue.serverTimestamp(),
@@ -1869,11 +1807,6 @@ class AdminDashboard extends StatelessWidget {
                   final pending = drivers.where(
                     (d) => d.data()['status'] == 'pending',
                   ).length;
-                  final activeTrips = trips.where((t) =>
-                    ['requested', 'accepted', 'ongoing'].contains(t.data()['status'])).length;
-                  final totalRevenue = trips.where((t) =>
-                    t.data()['status'] == 'completed').fold<double>(0, (sum, t) =>
-                      sum + ((t.data()['fareSLSH'] as num?)?.toDouble() ?? 0));
 
                   return ListView(
                     padding: const EdgeInsets.all(16),
@@ -1912,16 +1845,6 @@ class AdminDashboard extends StatelessWidget {
                             value: '${trips.length}',
                             icon: Icons.route,
                           ),
-                          StatCard(
-                            title: 'Safarro socda',
-                            value: '$activeTrips',
-                            icon: Icons.local_taxi,
-                          ),
-                          StatCard(
-                            title: 'Dakhliga guud',
-                            value: money(totalRevenue),
-                            icon: Icons.payments,
-                          ),
                         ],
                       ),
                       const SizedBox(height: 20),
@@ -1938,15 +1861,18 @@ class AdminDashboard extends StatelessWidget {
                       if (passengers.isEmpty)
                         const EmptyText('Weli rakaab isma diiwaangelin.')
                       else
-                        ...passengers.map((doc) => PassengerAdminCard(
-                          id: doc.id,
-                          data: doc.data(),
-                          points: trips.where((t) =>
-                              t.data()['passengerUid'] == doc.id &&
-                              t.data()['status'] == 'completed')
-                              .fold<double>(0, (sum, t) =>
-                                  sum + ((t.data()['pointsEarned'] as num?)?.toDouble() ?? 0)),
-                        )),
+                        ...passengers.map((doc) {
+                          final data = doc.data();
+                          final phone = data['phone']?.toString() ?? '—';
+                          return Card(
+                            color: card,
+                            child: ListTile(
+                              leading: const Icon(Icons.person, color: green),
+                              title: Text(phone),
+                              subtitle: Text('UID: ${doc.id}'),
+                            ),
+                          );
+                        }),
                       const SizedBox(height: 20),
                       const SectionTitle('QIIMAHA SAFARKA'),
                       const FareSettings(),
@@ -2063,59 +1989,6 @@ class EmptyText extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.all(12),
       child: Text(text, style: const TextStyle(color: Colors.white70)),
-    );
-  }
-}
-
-class PassengerAdminCard extends StatelessWidget {
-  final String id;
-  final Map<String, dynamic> data;
-  final double points;
-
-  const PassengerAdminCard({
-    super.key,
-    required this.id,
-    required this.data,
-    required this.points,
-  });
-
-  Future<void> toggleBlocked(BuildContext context) async {
-    final blocked = data['blocked'] == true;
-    try {
-      await db.collection('passengers').doc(id).update({
-        'blocked': !blocked,
-        'reviewedAt': FieldValue.serverTimestamp(),
-      });
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(blocked
-              ? 'Akoonka rakaabka dib ayaa loo furay.'
-              : 'Akoonka rakaabka waa la hakiyey.')),
-        );
-      }
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Maamulka rakaabka wuu fashilmay: $e')),
-        );
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final blocked = data['blocked'] == true;
-    return Card(
-      color: card,
-      child: ListTile(
-        leading: Icon(Icons.person, color: blocked ? Colors.red : green),
-        title: Text(data['phone']?.toString() ?? '—'),
-        subtitle: Text('Dhibcaha: ${points.toStringAsFixed(2)}\nXaalad: ${blocked ? 'La hakiyey' : 'Firfircoon'}'),
-        trailing: TextButton(
-          onPressed: () => toggleBlocked(context),
-          child: Text(blocked ? 'FUR' : 'JOOJI'),
-        ),
-      ),
     );
   }
 }
