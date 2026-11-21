@@ -1472,8 +1472,11 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
           return Text('Dalabyada lama akhrin karo: ${snapshot.error}');
         }
         final docs = snapshot.data?.docs ?? [];
-        final activeTrip = docs.where((d) =>
-          d.data()['status'] == 'ongoing').firstOrNull;
+        final ongoingTrips = docs.where((d) =>
+          d.data()['status'] == 'ongoing').toList();
+        final activeTrip = ongoingTrips.isEmpty ? null : ongoingTrips.first;
+        final acceptedTrips = docs.where((d) =>
+          d.data()['status'] == 'accepted').toList();
         if (activeTrip != null) {
           beginTripTracking(activeTrip.id);
         } else if (trackingTripId != null) {
@@ -1489,6 +1492,30 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (activeTrip == null && acceptedTrips.isNotEmpty) ...[
+              ...acceptedTrips.map((doc) => Card(
+                color: card,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text('SAFAR LA AQBALAY',
+                          style: TextStyle(fontWeight: FontWeight.bold, color: green)),
+                      Text('Rakaab: ${doc.data()['passengerPhone'] ?? '—'}'),
+                      const SizedBox(height: 8),
+                      ElevatedButton(
+                        onPressed: actionLoading ? null : () => startTrip(doc.id),
+                        style: ElevatedButton.styleFrom(backgroundColor: green),
+                        child: actionLoading
+                            ? const CircularProgressIndicator()
+                            : const Text('BILAAB SAFAR'),
+                      ),
+                    ],
+                  ),
+                ),
+              )),
+            ],
             if (activeTrip != null) ...[
               Card(
                 color: card,
