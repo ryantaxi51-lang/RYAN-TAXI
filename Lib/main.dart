@@ -819,7 +819,6 @@ class _DriverScreenState extends State<DriverScreen> {
         child:loading?const CircularProgressIndicator():const Text('DIR CODSIGA + XAQIIJI TELEFOONKA'))),
     ]));
   }
-}
 class DriverOtpScreen extends StatefulWidget {
   final String phone,verificationId,name,vehicle,plate;
   const DriverOtpScreen({super.key,required this.phone,required this.verificationId,
