@@ -24,6 +24,7 @@ const adminEmail = 'ryanadmin@ryantaxi.app';
 const adminUsername = 'ryanadmin';
 
 const double farePerKm = 7000;
+const double usdValuePerPoint = 0.13 / 31.99;
 
 // Xarunta Hargeysa
 const LatLng hargeisaCenter = LatLng(9.5624, 44.0770);
@@ -879,6 +880,11 @@ class PassengerTripStatus extends StatelessWidget {
                 Text('Wadarta dhibcahaaga: ${pointsBalance.toStringAsFixed(2)}',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontWeight: FontWeight.bold, color: green)),
+                Text('Qiimaha dhibcaha: ${(pointsBalance * usdValuePerPoint).toStringAsFixed(2)} USD',
+                    textAlign: TextAlign.center),
+                if (status == 'completed')
+                  const Text('Cabasho ama caawimo: 3000',
+                      textAlign: TextAlign.center),
               ],
             ),
           ),
