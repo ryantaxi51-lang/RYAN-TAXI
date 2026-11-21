@@ -276,7 +276,14 @@ Future<void> savePassenger(String phone) async {
   final user = auth.currentUser;
   if (user == null) return;
 
-  await db.collection('passengers').doc(user.uid).set({
+  final ref = db.collection('passengers').doc(user.uid);
+  final existing = await ref.get();
+  if (existing.data()?['blocked'] == true) {
+    await auth.signOut();
+    throw Exception('Akoonka rakaabka waxaa hakiyey maamulka.');
+  }
+
+  await ref.set({
     'uid': user.uid,
     'phone': phone,
     'updatedAt': FieldValue.serverTimestamp(),
@@ -1821,6 +1828,11 @@ class AdminDashboard extends StatelessWidget {
                   final pending = drivers.where(
                     (d) => d.data()['status'] == 'pending',
                   ).length;
+                  final activeTrips = trips.where((t) =>
+                    ['requested', 'accepted', 'ongoing'].contains(t.data()['status'])).length;
+                  final totalRevenue = trips.where((t) =>
+                    t.data()['status'] == 'completed').fold<double>(0, (sum, t) =>
+                      sum + ((t.data()['fareSLSH'] as num?)?.toDouble() ?? 0));
 
                   return ListView(
                     padding: const EdgeInsets.all(16),
@@ -1859,6 +1871,16 @@ class AdminDashboard extends StatelessWidget {
                             value: '${trips.length}',
                             icon: Icons.route,
                           ),
+                          StatCard(
+                            title: 'Safarro socda',
+                            value: '$activeTrips',
+                            icon: Icons.local_taxi,
+                          ),
+                          StatCard(
+                            title: 'Dakhliga guud',
+                            value: money(totalRevenue),
+                            icon: Icons.payments,
+                          ),
                         ],
                       ),
                       const SizedBox(height: 20),
@@ -1875,21 +1897,15 @@ class AdminDashboard extends StatelessWidget {
                       if (passengers.isEmpty)
                         const EmptyText('Weli rakaab isma diiwaangelin.')
                       else
-                        ...passengers.map((doc) {
-                          final data = doc.data();
-                          final phone = data['phone']?.toString() ?? '—';
-                          return Card(
-                            color: card,
-                            child: ListTile(
-                              leading: const Icon(Icons.person, color: green),
-                              title: Text(phone),
-                              subtitle: Text(
-                                'UID: ${doc.id}'
-                                '\nDhibcaha: ${trips.where((t) => t.data()['passengerUid'] == doc.id && t.data()['status'] == 'completed').fold<double>(0, (sum, t) => sum + ((t.data()['pointsEarned'] as num?)?.toDouble() ?? 0)).toStringAsFixed(2)}',
-                              ),
-                            ),
-                          );
-                        }),
+                        ...passengers.map((doc) => PassengerAdminCard(
+                          id: doc.id,
+                          data: doc.data(),
+                          points: trips.where((t) =>
+                              t.data()['passengerUid'] == doc.id &&
+                              t.data()['status'] == 'completed')
+                              .fold<double>(0, (sum, t) =>
+                                  sum + ((t.data()['pointsEarned'] as num?)?.toDouble() ?? 0)),
+                        )),
                       const SizedBox(height: 20),
                       const SectionTitle('QIIMAHA SAFARKA'),
                       const FareSettings(),
@@ -2006,6 +2022,59 @@ class EmptyText extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.all(12),
       child: Text(text, style: const TextStyle(color: Colors.white70)),
+    );
+  }
+}
+
+class PassengerAdminCard extends StatelessWidget {
+  final String id;
+  final Map<String, dynamic> data;
+  final double points;
+
+  const PassengerAdminCard({
+    super.key,
+    required this.id,
+    required this.data,
+    required this.points,
+  });
+
+  Future<void> toggleBlocked(BuildContext context) async {
+    final blocked = data['blocked'] == true;
+    try {
+      await db.collection('passengers').doc(id).update({
+        'blocked': !blocked,
+        'reviewedAt': FieldValue.serverTimestamp(),
+      });
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(blocked
+              ? 'Akoonka rakaabka dib ayaa loo furay.'
+              : 'Akoonka rakaabka waa la hakiyey.')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Maamulka rakaabka wuu fashilmay: $e')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final blocked = data['blocked'] == true;
+    return Card(
+      color: card,
+      child: ListTile(
+        leading: Icon(Icons.person, color: blocked ? Colors.red : green),
+        title: Text(data['phone']?.toString() ?? '—'),
+        subtitle: Text('Dhibcaha: ${points.toStringAsFixed(2)}\nXaalad: ${blocked ? 'La hakiyey' : 'Firfircoon'}'),
+        trailing: TextButton(
+          onPressed: () => toggleBlocked(context),
+          child: Text(blocked ? 'FUR' : 'JOOJI'),
+        ),
+      ),
     );
   }
 }
