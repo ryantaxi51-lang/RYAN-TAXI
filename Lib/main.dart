@@ -551,11 +551,25 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       final passenger = auth.currentUser;
       if (passenger == null) throw Exception('Fadlan marka hore gal.');
 
+      final existingTrips = await db.collection('trips')
+          .where('passengerUid', isEqualTo: passenger.uid)
+          .get();
+      final hasActiveTrip = existingTrips.docs.any((doc) =>
+          ['requested', 'accepted', 'ongoing'].contains(doc.data()['status']));
+      if (hasActiveTrip) {
+        throw Exception('Waxaad hore u leedahay dalab ama safar socda.');
+      }
+
       final passengerDoc = await db.collection('passengers').doc(passenger.uid).get();
       final passengerPhone = passengerDoc.data()?['phone']?.toString() ?? '';
 
       final driverDoc = await db.collection('drivers').doc(nearestId).get();
-      final driverName = driverDoc.data()?['name']?.toString() ?? 'Darawal';
+      final driverData = driverDoc.data();
+      if (!driverDoc.exists || driverData == null ||
+          driverData['status'] != 'approved' || driverData['online'] != true) {
+        throw Exception('Darawalkii waa offline noqday. Mar kale isku day.');
+      }
+      final driverName = driverData['name']?.toString() ?? 'Darawal';
 
       final trip = await db.collection('trips').add({
         'passengerUid': passenger.uid,
