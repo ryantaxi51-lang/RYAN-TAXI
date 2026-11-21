@@ -444,7 +444,14 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
             final lat = value['latitude'];
             final lng = value['longitude'];
 
-            if (lat is num && lng is num) {
+            final updatedAt = value['updatedAt'];
+            final ageMs = updatedAt is num
+                ? DateTime.now().millisecondsSinceEpoch - updatedAt.toInt()
+                : 999999999;
+            if (lat is num && lng is num &&
+                lat >= -90 && lat <= 90 &&
+                lng >= -180 && lng <= 180 &&
+                ageMs >= 0 && ageMs <= 75000) {
               result[entry.key.toString()] = value;
             }
           }
@@ -1083,6 +1090,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
   bool online = false;
   bool loading = false;
   StreamSubscription<Position>? positionSubscription;
+  Timer? heartbeatTimer;
+  Position? lastKnownPosition;
 
   DatabaseReference get locationRef =>
       rtdb.ref('onlineDrivers/${widget.driverId}');
@@ -1160,10 +1169,24 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
 
       await locationRef.onDisconnect().remove();
 
+      lastKnownPosition = position;
       await locationRef.set({
         'latitude': position.latitude,
         'longitude': position.longitude,
         'updatedAt': ServerValue.timestamp,
+      });
+
+      heartbeatTimer?.cancel();
+      heartbeatTimer = Timer.periodic(const Duration(seconds: 20), (_) async {
+        final latest = lastKnownPosition;
+        if (latest == null || !online) return;
+        try {
+          await locationRef.update({
+            'latitude': latest.latitude,
+            'longitude': latest.longitude,
+            'updatedAt': ServerValue.timestamp,
+          });
+        } catch (_) {}
       });
 
       await db.collection('drivers').doc(widget.driverId).update({
@@ -1179,6 +1202,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
         ),
       ).listen((position) async {
         if (!online && !loading) return;
+        lastKnownPosition = position;
 
         try {
           await locationRef.update({
@@ -1199,6 +1223,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
   }
 
   Future<void> goOffline() async {
+    heartbeatTimer?.cancel();
+    heartbeatTimer = null;
+    lastKnownPosition = null;
     await positionSubscription?.cancel();
     positionSubscription = null;
 
@@ -1226,6 +1253,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    heartbeatTimer?.cancel();
     positionSubscription?.cancel();
     super.dispose();
   }
