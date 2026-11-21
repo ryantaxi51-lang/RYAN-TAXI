@@ -1,3 +1,4 @@
+
 name: ryan_taxi
 description: RYAN TAXI application
 publish_to: 'none'
@@ -23,6 +24,14 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.4
 
 flutter:
   uses-material-design: true
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "file_00000000ac0082079c868c75b27c5181.png"
+  adaptive_icon_background: "#000000"
+  adaptive_icon_foreground: "file_00000000ac0082079c868c75b27c5181.png"
