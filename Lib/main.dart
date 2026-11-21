@@ -1196,6 +1196,17 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
     if (mounted) setState(() => online = false);
   }
 
+  Future<void> logout() async {
+    await goOffline();
+    await auth.signOut();
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const PhoneLoginScreen()),
+      (_) => false,
+    );
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -1208,6 +1219,13 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
     return Scaffold(
       appBar: AppBar(
         title: const Text('RYAN TAXI - DARAWAL'),
+        actions: [
+          IconButton(
+            onPressed: logout,
+            icon: const Icon(Icons.logout),
+            tooltip: 'Ka bax',
+          ),
+        ],
       ),
       body: Center(
         child: Padding(
