@@ -810,7 +810,7 @@ class PassengerTripStatus extends StatelessWidget {
           .where('passengerUid', isEqualTo: passengerId)
           .snapshots(),
       builder: (context, snapshot) {
-        final docs = snapshot.data?.docs ?? [];
+        final docs = [...(snapshot.data?.docs ?? [])];
         if (docs.isEmpty) return const SizedBox.shrink();
         docs.sort((a, b) {
           final at = a.data()['requestedAt'];
