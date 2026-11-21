@@ -850,7 +850,7 @@ class _DriverOtpScreenState extends State<DriverOtpScreen>{
   @override
   Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Xaqiijinta darawalka')),
     body:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
-      Text('OTP waxaa loo diray \${widget.phone}'),const SizedBox(height:20),
+      Text('OTP waxaa loo diray ' + widget.phone),const SizedBox(height:20),
       TextField(controller:code,keyboardType:TextInputType.number,maxLength:6,textAlign:TextAlign.center,
         decoration:const InputDecoration(hintText:'------',border:OutlineInputBorder())),
       SizedBox(width:double.infinity,child:ElevatedButton(onPressed:loading?null:verify,
