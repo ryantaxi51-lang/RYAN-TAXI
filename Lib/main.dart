@@ -1063,10 +1063,16 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
         await auth.signOut();
         throw Exception('Akoon darawal oo la diiwaangeliyey lama helin.');
       }
+      final driverData = profile.data() ?? <String, dynamic>{};
+      final driverStatus = driverData['status']?.toString() ?? 'pending';
       if (!mounted) return;
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(builder: (_) => DriverPendingScreen(driverId: user.uid)),
+        MaterialPageRoute(
+          builder: (_) => driverStatus == 'approved'
+              ? DriverHomeScreen(driverId: user.uid)
+              : DriverPendingScreen(driverId: user.uid),
+        ),
         (_) => false,
       );
     } on FirebaseAuthException catch (e) {
@@ -1149,53 +1155,54 @@ class DriverPendingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<DatabaseEvent>(
-      stream: rtdb.ref('driverStatus/$driverId').onValue,
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: db.collection('drivers').doc(driverId).snapshots(),
       builder: (context, snapshot) {
-        final status = snapshot.data?.snapshot.value?.toString() ?? 'pending';
+        final status = snapshot.data?.data()?['status']?.toString() ?? 'pending';
 
         if (status == 'approved') {
           return DriverHomeScreen(driverId: driverId);
         }
 
-        if (status == 'rejected' || status == 'suspended') {
-          return Scaffold(
-            appBar: AppBar(title: const Text('RYAN TAXI - DARAWAL')),
-            body: Center(
-              child: Text(
-                status == 'rejected'
-                    ? 'Codsigaaga waa la diiday. La xiriir maamulka.'
-                    : 'Akoonka darawalnimada waa la hakiyey.',
-                textAlign: TextAlign.center,
-              ),
-            ),
-          );
-        }
-
+        final rejected = status == 'rejected';
+        final suspended = status == 'suspended';
         return Scaffold(
           appBar: AppBar(title: const Text('RYAN TAXI - DARAWAL')),
-          body: const Center(
+          body: Center(
             child: Padding(
-              padding: EdgeInsets.all(25),
+              padding: const EdgeInsets.all(25),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.hourglass_top, color: Colors.orange, size: 80),
-                  SizedBox(height: 20),
+                  Icon(
+                    rejected || suspended ? Icons.block_rounded : Icons.hourglass_top,
+                    color: rejected || suspended ? Colors.redAccent : Colors.orange,
+                    size: 80,
+                  ),
+                  const SizedBox(height: 20),
                   Text(
-                    'CODSIGAAGA WAA LA HELAY',
-                    style: TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.bold,
+                    rejected
+                        ? 'CODSIGA WAA LA DIIDAY'
+                        : suspended
+                            ? 'AKOONKA WAA LA HAKIYEY'
+                            : 'CODSIGA WAA LA SUGAYAA',
+                    style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    rejected
+                        ? 'La xiriir maamulka RYAN TAXI.'
+                        : suspended
+                            ? 'La xiriir maamulka si akoonka dib loogu furo.'
+                            : 'Admin-ka ayaa weli hubinaya xogtaada.',
+                    textAlign: TextAlign.center,
+                  ),
+                  if (snapshot.connectionState == ConnectionState.waiting)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 16),
+                      child: CircularProgressIndicator(),
                     ),
-                    textAlign: TextAlign.center,
-                  ),
-                  SizedBox(height: 12),
-                  Text(
-                    'Admin-ka ayaa hubinaya xogtaada. '
-                    'Ma bilaabi kartid safar ilaa codsigaaga la ansixiyo.',
-                    textAlign: TextAlign.center,
-                  ),
                 ],
               ),
             ),
@@ -1279,13 +1286,15 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
     String stage = 'hubinta oggolaanshaha';
 
     try {
-      final statusSnapshot = await rtdb
-          .ref('driverStatus/${widget.driverId}')
+      final driverProfile = await db
+          .collection('drivers')
+          .doc(widget.driverId)
           .get()
           .timeout(const Duration(seconds: 12));
 
-      if (statusSnapshot.value?.toString() != 'approved') {
-        throw Exception('Akoonka darawalka weli lama ansixin. La xiriir maamulka.');
+      if (!driverProfile.exists ||
+          driverProfile.data()?['status']?.toString() != 'approved') {
+        throw Exception('Akoonka darawalka lama ansixin ama waa la hakiyey. La xiriir maamulka.');
       }
 
       stage = 'hubinta GPS-ka';
@@ -3093,8 +3102,13 @@ class DriverAdminCard extends StatelessWidget {
         'reviewedAt': FieldValue.serverTimestamp(),
       });
 
-      // Darawalka wuxuu ka akhrisanayaa xaaladdiisa RTDB.
-      await rtdb.ref('driverStatus/$id').set(status);
+      // Firestore is the source of truth for driver approval.
+      // RTDB is only a mirrored status used by older app versions.
+      try {
+        await rtdb.ref('driverStatus/$id').set(status);
+      } catch (_) {
+        // Do not undo the Firestore status change if the mirror fails.
+      }
 
       // Haddii la joojiyo, khariidadda waa laga saarayaa.
       if (status != 'approved') {
