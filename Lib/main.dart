@@ -1298,80 +1298,96 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
           ),
         ],
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(25),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Icon(
-                Icons.local_taxi,
-                color: green,
-                size: 100,
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                'DARAWALKA RYAN TAXI',
-                style: TextStyle(
-                  fontSize: 23,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 20),
-              Icon(
-                online ? Icons.wifi : Icons.wifi_off,
-                color: online ? green : Colors.orange,
-                size: 55,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                online ? 'XAALADDA: ONLINE' : 'XAALADDA: OFFLINE',
-                style: TextStyle(
-                  fontSize: 20,
-                  color: online ? green : Colors.orange,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 30),
-              SizedBox(
-                width: double.infinity,
-                height: 58,
-                child: ElevatedButton(
-                  onPressed: loading
-                      ? null
-                      : online
-                          ? goOffline
-                          : goOnline,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: online ? Colors.red : green,
-                    foregroundColor: Colors.white,
-                  ),
-                  child: loading
-                      ? const CircularProgressIndicator()
-                      : Text(
-                          online ? 'OFFLINE NOQO' : 'ONLINE NOQO',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 17,
-                          ),
-                        ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              DriverDailySummary(driverId: widget.driverId),
-              const SizedBox(height: 15),
-              DriverTripInbox(driverId: widget.driverId),
-              const SizedBox(height: 10),
-              const NoticeFeed(),
-              const SizedBox(height: 15),
-              const Text(
-                'Markaad ONLINE tahay, goobtaada GPS-ka '
-                'waxaa lagu muujinayaa khariidadda rakaabka.',
-                textAlign: TextAlign.center,
-              ),
-            ],
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: Image.asset(
+              '20261123_114819.png',
+              fit: BoxFit.cover,
+              alignment: Alignment.topCenter,
+            ),
           ),
-        ),
+          Positioned.fill(
+            child: Container(
+              color: const Color.fromRGBO(0, 0, 0, 0.58),
+            ),
+          ),
+          SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(25),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Icon(
+                  Icons.local_taxi,
+                  color: green,
+                  size: 100,
+                ),
+                const SizedBox(height: 20),
+                const Text(
+                  'DARAWALKA RYAN TAXI',
+                  style: TextStyle(
+                    fontSize: 23,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Icon(
+                  online ? Icons.wifi : Icons.wifi_off,
+                  color: online ? green : Colors.orange,
+                  size: 55,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  online ? 'XAALADDA: ONLINE' : 'XAALADDA: OFFLINE',
+                  style: TextStyle(
+                    fontSize: 20,
+                    color: online ? green : Colors.orange,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 30),
+                SizedBox(
+                  width: double.infinity,
+                  height: 58,
+                  child: ElevatedButton(
+                    onPressed: loading
+                        ? null
+                        : online
+                            ? goOffline
+                            : goOnline,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: online ? Colors.red : green,
+                      foregroundColor: Colors.white,
+                    ),
+                    child: loading
+                        ? const CircularProgressIndicator()
+                        : Text(
+                            online ? 'OFFLINE NOQO' : 'ONLINE NOQO',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 17,
+                            ),
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                DriverDailySummary(driverId: widget.driverId),
+                const SizedBox(height: 15),
+                DriverTripInbox(driverId: widget.driverId),
+                const SizedBox(height: 10),
+                const NoticeFeed(),
+                const SizedBox(height: 15),
+                const Text(
+                  'Markaad ONLINE tahay, goobtaada GPS-ka '
+                  'waxaa lagu muujinayaa khariidadda rakaabka.',
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          )
+          ),
+        ],
       ),
     );
   }
