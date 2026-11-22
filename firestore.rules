@@ -101,6 +101,26 @@ service cloud.firestore {
 
       allow delete: if isAdmin();
     }
+    match /safetyAlerts/{alertId} {
+      // Rakaabku wuxuu abuuri karaa digniin isaga u gaar ah.
+      // Akhriska iyo maamulidda digniinaha waxaa leh Admin-ka oo keliya.
+      allow create: if signedIn()
+        && request.resource.data.passengerUid == request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.type == 'sos'
+        && request.resource.data.latitude is number
+        && request.resource.data.latitude >= -90
+        && request.resource.data.latitude <= 90
+        && request.resource.data.longitude is number
+        && request.resource.data.longitude >= -180
+        && request.resource.data.longitude <= 180
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly([
+          'passengerUid','passengerPhone','tripId','driverId',
+          'driverName','latitude','longitude','status','type','createdAt'
+        ]);
+      allow read, update, delete: if isAdmin();
+    }
     match /{document=**} { allow read, write: if isAdmin(); }
   }
 }
