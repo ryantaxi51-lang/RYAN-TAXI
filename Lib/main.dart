@@ -2619,15 +2619,89 @@ class AdminDashboard extends StatelessWidget {
     );
   }
 
+  Widget _adminHeader() {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF183B36), Color(0xFF101C2B)],
+        ),
+        border: Border.all(color: green.withOpacity(0.35)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 54,
+            height: 54,
+            decoration: BoxDecoration(
+              color: green.withOpacity(0.16),
+              borderRadius: BorderRadius.circular(17),
+            ),
+            child: const Icon(Icons.admin_panel_settings,
+                color: green, size: 30),
+          ),
+          const SizedBox(width: 14),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('CONTROL CENTER',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11,
+                      letterSpacing: 1.5,
+                      fontWeight: FontWeight.w700,
+                    )),
+                SizedBox(height: 5),
+                Text('KU SOO DHAWOOW MAAMULE',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    )),
+                SizedBox(height: 3),
+                Text('Maamul guud ee RYAN TAXI',
+                    style: TextStyle(color: Colors.white70, fontSize: 12)),
+              ],
+            ),
+          ),
+          const Icon(Icons.verified_user, color: green, size: 22),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFF0B1220),
       appBar: AppBar(
-        title: const Text('RYAN TAXI ADMIN'),
+        backgroundColor: const Color(0xFF101C2B),
+        foregroundColor: Colors.white,
+        elevation: 0,
+        title: const Row(
+          children: [
+            Icon(Icons.local_taxi, color: green),
+            SizedBox(width: 9),
+            Text('RYAN TAXI',
+                style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1)),
+            SizedBox(width: 7),
+            Text('ADMIN',
+                style: TextStyle(
+                  color: green,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                )),
+          ],
+        ),
         actions: [
           IconButton(
+            tooltip: 'Ka bax maamulka',
             onPressed: () => logout(context),
-            icon: const Icon(Icons.logout),
+            icon: const Icon(Icons.logout_rounded),
           ),
         ],
       ),
@@ -2643,24 +2717,51 @@ class AdminDashboard extends StatelessWidget {
                   final drivers = driversSnapshot.data?.docs ?? [];
                   final trips = tripsSnapshot.data?.docs ?? [];
                   final passengers = passengersSnapshot.data?.docs ?? [];
-
                   final pending = drivers.where(
                     (d) => d.data()['status'] == 'pending',
                   ).length;
+                  final online = drivers.where(
+                    (d) => d.data()['online'] == true &&
+                        d.data()['status'] == 'approved',
+                  ).length;
 
                   return ListView(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
                     children: [
-                      const Text(
-                        'KU SOO DHAWOOW MAAMULE',
-                        style: TextStyle(
-                          fontSize: 21,
-                          fontWeight: FontWeight.bold,
-                        ),
+                      _adminHeader(),
+                      const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text('DULMAR GUUD',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1,
+                                )),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: green.withOpacity(0.13),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: const Text('LIVE DATA',
+                                style: TextStyle(
+                                  color: green,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                )),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 15),
+                      const SizedBox(height: 10),
                       GridView.count(
                         crossAxisCount: 2,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         childAspectRatio: 1.55,
@@ -2668,32 +2769,59 @@ class AdminDashboard extends StatelessWidget {
                           StatCard(
                             title: 'Darawallada',
                             value: '${drivers.length}',
-                            icon: Icons.directions_car,
+                            icon: Icons.directions_car_rounded,
                           ),
                           StatCard(
                             title: 'Sugaya ansixinta',
                             value: '$pending',
-                            icon: Icons.pending_actions,
+                            icon: Icons.pending_actions_rounded,
                           ),
                           StatCard(
                             title: 'Rakaabka',
                             value: '${passengers.length}',
-                            icon: Icons.people,
+                            icon: Icons.people_alt_rounded,
                           ),
                           StatCard(
                             title: 'Safarrada',
                             value: '${trips.length}',
-                            icon: Icons.route,
+                            icon: Icons.route_rounded,
                           ),
                         ],
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF142235),
+                          borderRadius: BorderRadius.circular(15),
+                          border: Border.all(color: Colors.white10),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.wifi_tethering,
+                                color: green, size: 20),
+                            const SizedBox(width: 9),
+                            const Expanded(
+                              child: Text('Darawallo hadda ONLINE ah',
+                                  style: TextStyle(color: Colors.white70)),
+                            ),
+                            Text('$online',
+                                style: const TextStyle(
+                                  color: green,
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w800,
+                                )),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 22),
                       const SectionTitle('KHARIIDADDA DARAWALLADA'),
                       const AdminLiveMap(),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 22),
                       const SectionTitle('KU DAR DARAWAL'),
                       const AddDriverForm(),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 22),
                       const SectionTitle('MAAMUL DARAWALLADA'),
                       if (drivers.isEmpty)
                         const EmptyText('Weli darawal isma diiwaangelin.')
@@ -2702,7 +2830,7 @@ class AdminDashboard extends StatelessWidget {
                               id: doc.id,
                               data: doc.data(),
                             )),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 22),
                       const SectionTitle('MAAMUL RAKAABKA'),
                       if (passengers.isEmpty)
                         const EmptyText('Weli rakaab isma diiwaangelin.')
@@ -2711,18 +2839,30 @@ class AdminDashboard extends StatelessWidget {
                           final data = doc.data();
                           final phone = data['phone']?.toString() ?? '—';
                           return Card(
-                            color: card,
+                            color: const Color(0xFF142235),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(15),
+                              side: const BorderSide(color: Colors.white10),
+                            ),
                             child: ListTile(
-                              leading: const Icon(Icons.person, color: green),
-                              title: Text(phone),
-                              subtitle: Text('UID: ${doc.id}'),
+                              leading: const CircleAvatar(
+                                backgroundColor: Color(0xFF203B4B),
+                                child: Icon(Icons.person, color: green),
+                              ),
+                              title: Text(phone,
+                                  style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700)),
+                              subtitle: Text('UID: ${doc.id}',
+                                  style: const TextStyle(
+                                      color: Colors.white54, fontSize: 11)),
                             ),
                           );
                         }),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 22),
                       const SectionTitle('QIIMAHA SAFARKA'),
                       const FareSettings(),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 22),
                       const SectionTitle('SAFARRADA'),
                       if (trips.isEmpty)
                         const EmptyText('Weli safar lama diiwaangelin.')
@@ -2730,30 +2870,44 @@ class AdminDashboard extends StatelessWidget {
                         ...trips.map((doc) {
                           final data = doc.data();
                           return Card(
-                            color: card,
+                            color: const Color(0xFF142235),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(15),
+                              side: const BorderSide(color: Colors.white10),
+                            ),
                             child: ListTile(
-                              leading: const Icon(
-                                Icons.route,
-                                color: green,
+                              leading: const CircleAvatar(
+                                backgroundColor: Color(0xFF203B4B),
+                                child: Icon(Icons.route, color: green),
                               ),
                               title: Text(
                                 data['driverName']?.toString() ?? 'Darawal',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                               subtitle: Text(
                                 'Rakaab: ${data['passengerPhone'] ?? '—'}'
                                 '\nXaalad: ${data['status'] ?? 'unknown'}'
                                 '\nMasaafad: ${(((data['distanceMeters'] as num?)?.toDouble() ?? 0) / 1000).toStringAsFixed(2)} KM'
                                 '\nDhibco: ${data['pointsEarned'] ?? 0}',
+                                style: const TextStyle(
+                                    color: Colors.white60, height: 1.5),
                               ),
                               trailing: Text(
                                 data['fareSLSH'] == null
                                     ? '—'
                                     : money(data['fareSLSH'] as num),
+                                style: const TextStyle(
+                                  color: green,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ),
                           );
                         }),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 22),
                       const SectionTitle('OGEYSIIS'),
                       const NoticeCreator(),
                     ],
