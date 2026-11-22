@@ -45,6 +45,8 @@ service cloud.firestore {
             (
               resource.data.status == 'requested'
               && request.resource.data.status in ['accepted','rejected']
+              && (request.resource.data.status == 'rejected'
+                || get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.commissionHold != true)
               && request.resource.data.diff(resource.data).affectedKeys()
                   .hasOnly(['status','respondedAt'])
               && request.resource.data.respondedAt == request.time
@@ -100,6 +102,11 @@ service cloud.firestore {
         );
 
       allow delete: if isAdmin();
+    }
+    match /driverCommissions/{commissionId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.driverId == request.auth.uid);
+      allow create, update, delete: if isAdmin();
     }
     match /safetyAlerts/{alertId} {
       // Rakaabku wuxuu abuuri karaa digniin isaga u gaar ah.
