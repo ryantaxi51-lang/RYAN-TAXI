@@ -2107,6 +2107,214 @@ class _AddDriverFormState extends State<AddDriverForm> {
   }
 }
 
+// ADMIN LIVE MAP - realtime locations of approved online drivers
+class AdminLiveMap extends StatelessWidget {
+  const AdminLiveMap({super.key});
+
+  void showDriverDetails(
+    BuildContext context,
+    String driverId,
+    Map<String, dynamic> driver,
+    Map<String, dynamic> location,
+  ) {
+    final lat = (location['latitude'] as num?)?.toDouble();
+    final lng = (location['longitude'] as num?)?.toDouble();
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(driver['name']?.toString() ?? 'Darawal'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Telefoon: ${driver['phone'] ?? '—'}'),
+            Text('Gaari: ${driver['vehicle'] ?? '—'}'),
+            Text('Taariko: ${driver['plate'] ?? '—'}'),
+            if (lat != null && lng != null)
+              Text('Goobta: ${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}'),
+            Text('UID: $driverId'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('XIR'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (auth.currentUser?.uid != adminUid) {
+      return const Card(
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: Text('Khariidaddan waxaa geli kara maamulka oo keliya.'),
+        ),
+      );
+    }
+
+    return StreamBuilder<DatabaseEvent>(
+      stream: rtdb.ref('onlineDrivers').onValue,
+      builder: (context, locationSnapshot) {
+        if (locationSnapshot.hasError) {
+          return const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Goobaha darawallada lama soo akhrin karo.'),
+            ),
+          );
+        }
+
+        final locations = <String, Map<String, dynamic>>{};
+        final raw = locationSnapshot.data?.snapshot.value;
+        if (raw is Map) {
+          for (final entry in raw.entries) {
+            if (entry.value is Map) {
+              final value = Map<String, dynamic>.from(entry.value as Map);
+              if (value['latitude'] is num && value['longitude'] is num) {
+                locations[entry.key.toString()] = value;
+              }
+            }
+          }
+        }
+
+        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: db.collection('drivers').snapshots(),
+          builder: (context, driversSnapshot) {
+            final drivers = <String, Map<String, dynamic>>{};
+            for (final doc in driversSnapshot.data?.docs ?? []) {
+              drivers[doc.id] = doc.data();
+            }
+
+            final visibleIds = locations.keys.where((id) {
+              final driver = drivers[id];
+              return driver != null &&
+                  driver['status'] == 'approved' &&
+                  driver['online'] == true;
+            }).toList();
+
+            final markers = <Marker>[];
+            for (final id in visibleIds) {
+              final location = locations[id]!;
+              final driver = drivers[id]!;
+              markers.add(
+                Marker(
+                  point: LatLng(
+                    (location['latitude'] as num).toDouble(),
+                    (location['longitude'] as num).toDouble(),
+                  ),
+                  width: 58,
+                  height: 62,
+                  child: GestureDetector(
+                    onTap: () => showDriverDetails(
+                      context, id, driver, location,
+                    ),
+                    child: const Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.local_taxi, color: Colors.amber, size: 38),
+                        Icon(Icons.circle, color: green, size: 9),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            return Card(
+              color: card,
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.radar, color: green),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'DARAWALLADA LIVE',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        Text(
+                          '${visibleIds.length} ONLINE',
+                          style: const TextStyle(
+                            color: green,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    height: 330,
+                    child: FlutterMap(
+                      options: MapOptions(
+                        initialCenter: hargeisaCenter,
+                        initialZoom: 12,
+                        minZoom: 5,
+                        maxZoom: 19,
+                      ),
+                      children: [
+                        TileLayer(
+                          urlTemplate:
+                              'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                          userAgentPackageName: 'com.ryantaxi.ryan_taxi',
+                        ),
+                        MarkerLayer(markers: markers),
+                        const RichAttributionWidget(
+                          attributions: [
+                            TextSourceAttribution('OpenStreetMap contributors'),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (driversSnapshot.hasError || locationSnapshot.hasError)
+                    const Padding(
+                      padding: EdgeInsets.all(10),
+                      child: Text('Xogta darawallada waxaa ku yimid khalad.'),
+                    )
+                  else if (visibleIds.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Text(
+                        'Hadda ma jiro darawal ONLINE ah oo goobtiisu muuqato.',
+                        textAlign: TextAlign.center,
+                      ),
+                    )
+                  else
+                    ...visibleIds.map((id) {
+                      final driver = drivers[id]!;
+                      return ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.local_taxi, color: green),
+                        title: Text(driver['name']?.toString() ?? 'Darawal'),
+                        subtitle: Text(
+                          '${driver['vehicle'] ?? 'Gaari'} • ${driver['plate'] ?? 'Taariko lama hayo'}',
+                        ),
+                        trailing: const Icon(Icons.circle, color: green, size: 10),
+                        onTap: () => showDriverDetails(
+                          context, id, driver, locations[id]!,
+                        ),
+                      );
+                    }),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
 // ADMIN DASHBOARD
 class AdminDashboard extends StatelessWidget {
   const AdminDashboard({super.key});
@@ -2189,6 +2397,9 @@ class AdminDashboard extends StatelessWidget {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 20),
+                      const SectionTitle('KHARIIDADDA DARAWALLADA'),
+                      const AdminLiveMap(),
                       const SizedBox(height: 20),
                       const SectionTitle('KU DAR DARAWAL'),
                       const AddDriverForm(),
