@@ -1309,8 +1309,15 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
       ).timeout(const Duration(seconds: 18));
 
       stage = 'diyaarinta GPS-ka';
-      await locationRef.onDisconnect().remove()
-          .timeout(const Duration(seconds: 12));
+      // onDisconnect is a cleanup safeguard only. A temporary RTDB
+      // acknowledgement timeout must not prevent an approved driver
+      // from going online when a valid GPS position is already available.
+      try {
+        await locationRef.onDisconnect().remove()
+            .timeout(const Duration(seconds: 8));
+      } catch (_) {
+        // Continue; location publishing below remains the required step.
+      }
 
       stage = 'dirista goobtaada';
       await locationRef.set({
