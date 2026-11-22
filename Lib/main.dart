@@ -1979,26 +1979,37 @@ class _AddDriverFormState extends State<AddDriverForm> {
     FirebaseApp? creatorApp;
     FirebaseAuth? creatorAuth;
     User? createdUser;
+    bool profileSaved = false;
+
     try {
       final existing = await db.collection('drivers')
-          .where('phone', isEqualTo: normalizedPhone).limit(1).get();
+          .where('phone', isEqualTo: normalizedPhone)
+          .limit(1)
+          .get()
+          .timeout(const Duration(seconds: 20));
+
       if (existing.docs.isNotEmpty) {
         throw Exception('Telefoonkan darawal kale ayaa hore loogu diiwaangeliyey.');
       }
 
       final loginEmail = driverAuthEmail(normalizedPhone);
       final generatedPassword = generateDriverPassword();
+
       creatorApp = await Firebase.initializeApp(
         name: 'driverCreator_${DateTime.now().microsecondsSinceEpoch}',
         options: Firebase.app().options,
-      );
+      ).timeout(const Duration(seconds: 20));
+
       creatorAuth = FirebaseAuth.instanceFor(app: creatorApp);
       final credential = await creatorAuth.createUserWithEmailAndPassword(
         email: loginEmail,
         password: generatedPassword,
-      );
+      ).timeout(const Duration(seconds: 25));
+
       createdUser = credential.user;
-      if (createdUser == null) throw Exception('Akoonka darawalka lama abuuri karin.');
+      if (createdUser == null) {
+        throw Exception('Akoonka darawalka lama abuuri karin.');
+      }
 
       await db.collection('drivers').doc(createdUser.uid).set({
         'uid': createdUser.uid,
@@ -2011,9 +2022,19 @@ class _AddDriverFormState extends State<AddDriverForm> {
         'online': false,
         'createdAt': FieldValue.serverTimestamp(),
         'createdBy': adminUid,
-      });
+      }).timeout(const Duration(seconds: 20));
+      profileSaved = true;
 
-      await rtdb.ref('driverStatus/${createdUser.uid}').set('approved');
+      // RTDB status is a secondary step. Its failure must not erase a valid
+      // Authentication account and Firestore profile or hide the password.
+      String? statusWarning;
+      try {
+        await rtdb.ref('driverStatus/${createdUser.uid}')
+            .set('approved')
+            .timeout(const Duration(seconds: 12));
+      } catch (e) {
+        statusWarning = e.toString();
+      }
 
       name.clear();
       phone.clear();
@@ -2026,11 +2047,15 @@ class _AddDriverFormState extends State<AddDriverForm> {
         barrierDismissible: false,
         builder: (dialogContext) => AlertDialog(
           title: const Text('DARAWALKA WAA LA KU DARAY'),
-          content: SelectableText(
-            'Magaca: $driverName\n'
-            'Telefoon: $normalizedPhone\n\n'
-            'PASSWORD-KA DARAWALKA:\n$generatedPassword\n\n'
-            'U dhiib darawalka. Mar dambe app-ku ma kaydinayo password-kan qoraal ahaan.',
+          content: SingleChildScrollView(
+            child: SelectableText(
+              'Magaca: $driverName\\n'
+              'Telefoon: $normalizedPhone\\n'
+              'Login email: $loginEmail\\n\\n'
+              'PASSWORD-KA DARAWALKA:\\n$generatedPassword\\n\\n'
+              'U dhiib darawalka. Password-kan mar dambe dib looma soo bandhigi karo.'
+              '${statusWarning == null ? '' : '\\n\\nFIIRO: Xaaladda darawalka laguma qorin Realtime Database. Maamulka ha hubiyo internet-ka iyo RTDB Rules-ka. Faahfaahin: $statusWarning'}',
+            ),
           ),
           actions: [
             TextButton(
@@ -2041,16 +2066,31 @@ class _AddDriverFormState extends State<AddDriverForm> {
         ),
       );
     } catch (e) {
-      if (createdUser != null) {
-        await db.collection('drivers').doc(createdUser.uid).delete().catchError((_) {});
-        await rtdb.ref('driverStatus/${createdUser.uid}').remove().catchError((_) {});
-        await creatorAuth?.currentUser?.delete().catchError((_) {});
+      // Roll back only if the Firestore profile was never saved. Once saved,
+      // keep the account so a later RTDB/network problem cannot orphan it.
+      if (createdUser != null && !profileSaved) {
+        try {
+          await db.collection('drivers').doc(createdUser.uid).delete()
+              .timeout(const Duration(seconds: 10));
+        } catch (_) {}
+        try {
+          await rtdb.ref('driverStatus/${createdUser.uid}').remove()
+              .timeout(const Duration(seconds: 10));
+        } catch (_) {}
+        try {
+          await creatorAuth?.currentUser?.delete()
+              .timeout(const Duration(seconds: 10));
+        } catch (_) {}
       }
-      message('Darawal lama darin: $e');
+      message('Darawal ku daristiisu way fashilantay: $e');
     } finally {
-      await creatorAuth?.signOut().catchError((_) {});
-      await creatorApp?.delete().catchError((_) {});
       if (mounted) setState(() => loading = false);
+      try {
+        await creatorAuth?.signOut().timeout(const Duration(seconds: 5));
+      } catch (_) {}
+      try {
+        await creatorApp?.delete().timeout(const Duration(seconds: 5));
+      } catch (_) {}
     }
   }
 
