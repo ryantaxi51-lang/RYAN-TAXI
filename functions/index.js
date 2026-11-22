@@ -1,5 +1,6 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { defineSecret } = require("firebase-functions/params");
+const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
 const admin = require("firebase-admin");
 const nodemailer = require("nodemailer");
 const crypto = require("crypto");
@@ -193,5 +194,63 @@ exports.resetDriverPassword = onCall(
       console.error("resetDriverPassword failed:", error.message);
       throw new HttpsError("internal", "Password-ka lama diri karin. Akoonka si ku-meel-gaar ah ayaa loo xannibay; maamulka ha isku dayo mar kale.");
     }
+  }
+);
+
+
+exports.recordTripCommission = onDocumentUpdated(
+  { document: "trips/{tripId}", region: REGION },
+  async (event) => {
+    const before = event.data?.before.data();
+    const after = event.data?.after.data();
+    const tripId = event.params.tripId;
+    if (!before || !after || before.status === "completed" || after.status !== "completed") return;
+    const driverId = clean(after.driverId, 128);
+    if (!driverId) return;
+
+    const tripRef = db.collection("trips").doc(tripId);
+    const driverRef = db.collection("drivers").doc(driverId);
+    const commissionRef = db.collection("driverCommissions").doc(tripId);
+    const settingsRef = db.collection("settings").doc("app");
+
+    await db.runTransaction(async (tx) => {
+      const [tripSnap, driverSnap, commissionSnap, settingsSnap] = await Promise.all([
+        tx.get(tripRef), tx.get(driverRef), tx.get(commissionRef), tx.get(settingsRef),
+      ]);
+      if (!tripSnap.exists || !driverSnap.exists || commissionSnap.exists) return;
+      const trip = tripSnap.data();
+      if (trip.status !== "completed" || trip.driverId !== driverId) return;
+
+      const settings = settingsSnap.exists ? settingsSnap.data() : {};
+      const farePerKm = Number(settings.farePerKm) > 0 ? Number(settings.farePerKm) : 7000;
+      const commissionPercent = Number(settings.commissionPercent) >= 0
+        ? Number(settings.commissionPercent) : 10;
+      const distanceMeters = Math.max(0, Number(trip.distanceMeters) || 0);
+      const verifiedFare = Number(((distanceMeters / 1000) * farePerKm).toFixed(2));
+      const commissionAmount = Number((verifiedFare * commissionPercent / 100).toFixed(2));
+
+      const driver = driverSnap.data();
+      const newCount = Math.max(0, Number(driver.commissionBatchCount) || 0) + 1;
+      const newTotal = Number(((Number(driver.commissionPendingTotal) || 0) + commissionAmount).toFixed(2));
+      const hold = newCount >= 50;
+
+      tx.update(tripRef, {
+        fareSLSH: verifiedFare,
+        commissionPercent,
+        commissionSLSH: commissionAmount,
+        commissionRecordedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      tx.create(commissionRef, {
+        tripId, driverId, fareSLSH: verifiedFare, commissionPercent,
+        commissionSLSH: commissionAmount, status: "pending",
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      tx.update(driverRef, {
+        commissionBatchCount: newCount,
+        commissionPendingTotal: newTotal,
+        commissionHold: hold,
+        commissionHoldAt: hold ? admin.firestore.FieldValue.serverTimestamp() : null,
+      });
+    });
   }
 );
