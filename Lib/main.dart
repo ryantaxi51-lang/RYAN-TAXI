@@ -2142,6 +2142,192 @@ class DriverCommissionPanel extends StatelessWidget {
   }
 }
 
+
+class CommissionAdminPanel extends StatefulWidget {
+  const CommissionAdminPanel({super.key});
+  @override
+  State<CommissionAdminPanel> createState() => _CommissionAdminPanelState();
+}
+
+class _CommissionAdminPanelState extends State<CommissionAdminPanel> {
+  final rateController = TextEditingController();
+  bool savingRate = false;
+  final Set<String> settling = {};
+
+  @override
+  void dispose() {
+    rateController.dispose();
+    super.dispose();
+  }
+
+  Future<void> saveRate() async {
+    final rate = double.tryParse(rateController.text.trim());
+    if (rate == null || rate < 0 || rate > 100) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Geli boqolkiiba u dhexeeya 0 iyo 100.')),
+      );
+      return;
+    }
+    setState(() => savingRate = true);
+    try {
+      await db.collection('settings').doc('app').set({
+        'commissionPercent': rate,
+        'commissionUpdatedAt': FieldValue.serverTimestamp(),
+        'commissionUpdatedBy': adminUid,
+      }, SetOptions(merge: true));
+      rateController.clear();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Boqolkiiba komishanka waa la kaydiyey.')),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Kaydintu way fashilantay: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => savingRate = false);
+    }
+  }
+
+  Future<void> settleDriver(String driverId) async {
+    if (settling.contains(driverId)) return;
+    setState(() => settling.add(driverId));
+    try {
+      final pending = await db.collection('driverCommissions')
+          .where('driverId', isEqualTo: driverId)
+          .where('status', isEqualTo: 'pending')
+          .get();
+      final batch = db.batch();
+      for (final row in pending.docs) {
+        batch.update(row.reference, {
+          'status': 'settled',
+          'settledAt': FieldValue.serverTimestamp(),
+          'settledBy': adminUid,
+        });
+      }
+      batch.update(db.collection('drivers').doc(driverId), {
+        'commissionBatchCount': 0,
+        'commissionPendingTotal': 0,
+        'commissionHold': false,
+        'commissionHoldAt': FieldValue.delete(),
+        'commissionLastSettledAt': FieldValue.serverTimestamp(),
+        'commissionLastSettledBy': adminUid,
+      });
+      await batch.commit();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Xisaab-celinta waa la dhammeystiray; taariikhda safarradana waa la ilaaliyey.')),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Xisaab-celintu way fashilantay: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => settling.remove(driverId));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+          stream: db.collection('settings').doc('app').snapshots(),
+          builder: (context, snapshot) {
+            final rate = (snapshot.data?.data()?['commissionPercent'] as num?)?.toDouble() ?? 10;
+            return Card(
+              color: card,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text('BOQOLKIIBA KOMISHANKA', style: TextStyle(color: green, fontWeight: FontWeight.bold)),
+                    Text('Heerka hadda: ${rate.toStringAsFixed(1)}%'),
+                    TextField(
+                      controller: rateController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(labelText: 'Boqolkiiba cusub (0–100)', border: OutlineInputBorder()),
+                    ),
+                    const SizedBox(height: 8),
+                    ElevatedButton(
+                      onPressed: savingRate ? null : saveRate,
+                      child: savingRate ? const CircularProgressIndicator() : const Text('KAYDI KOMISHANKA'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 10),
+        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: db.collection('drivers').snapshots(),
+          builder: (context, snapshot) {
+            final drivers = snapshot.data?.docs ?? [];
+            if (drivers.isEmpty) return const Text('Weli darawal lama diiwaangelin.');
+            return Column(
+              children: drivers.map((driverDoc) {
+                final data = driverDoc.data();
+                final count = (data['commissionBatchCount'] as num?)?.toInt() ?? 0;
+                final total = (data['commissionPendingTotal'] as num?)?.toDouble() ?? 0;
+                final hold = data['commissionHold'] == true;
+                return Card(
+                  color: card,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(data['name']?.toString() ?? 'Darawal', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        Text('Telefoon: ${data['phone'] ?? '—'}'),
+                        Text('Safarrada xisaab-celinta: $count / 50'),
+                        Text('Komishanka ururay: ${money(total)}'),
+                        if (hold) const Text('50 SAFAR — XISAAB-CELIN SUGAYSA',
+                          style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
+                        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                          stream: db.collection('driverCommissions').where('driverId', isEqualTo: driverDoc.id).snapshots(),
+                          builder: (context, ledgerSnapshot) {
+                            final rows = ledgerSnapshot.data?.docs ?? [];
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const Divider(),
+                                const Text('TAARIIKHDA KOMISHANKA', style: TextStyle(fontWeight: FontWeight.bold)),
+                                ...rows.map((row) {
+                                  final item = row.data();
+                                  return ListTile(
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text('Safar #${row.id.substring(0, row.id.length > 8 ? 8 : row.id.length)}'),
+                                    subtitle: Text('Qiime: ${money((item['fareSLSH'] as num?) ?? 0)}'),
+                                    trailing: Text(money((item['commissionSLSH'] as num?) ?? 0)),
+                                  );
+                                }),
+                              ],
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton(
+                          onPressed: (count == 0 && !hold) || settling.contains(driverDoc.id)
+                              ? null : () => settleDriver(driverDoc.id),
+                          child: settling.contains(driverDoc.id)
+                              ? const CircularProgressIndicator()
+                              : const Text('XISAAB-CELINTA DHAMMEE'),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
 // ADMIN LOGIN
 class AdminLoginScreen extends StatefulWidget {
   const AdminLoginScreen({super.key});
@@ -2909,6 +3095,9 @@ class AdminDashboard extends StatelessWidget {
                       const SizedBox(height: 22),
                       const SectionTitle('KHARIIDADDA DARAWALLADA'),
                       const AdminLiveMap(),
+                      const SizedBox(height: 22),
+                      const SectionTitle('KOMISHANKA DARAWALLADA'),
+                      const CommissionAdminPanel(),
                       const SizedBox(height: 22),
                       const SectionTitle('KU DAR DARAWAL'),
                       const AddDriverForm(),
