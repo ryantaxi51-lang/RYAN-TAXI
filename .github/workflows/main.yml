@@ -102,14 +102,14 @@ jobs:
           # Set the Android launcher label shown under the app icon.
           import re
           content, count = re.subn(
-              r'<application\\b([^>]*?)\\bandroid:label="[^"]*"',
-              r'<application\\1android:label="RYAN TAXI"',
+              r'<application\b([^>]*?)\bandroid:label="[^"]*"',
+              r'<application\1android:label="RYAN TAXI"',
               content,
               count=1
           )
           if count == 0:
               content, count = re.subn(
-                  r'<application\\b',
+                  r'<application\b',
                   '<application android:label="RYAN TAXI"',
                   content,
                   count=1
