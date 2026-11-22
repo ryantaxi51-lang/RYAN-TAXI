@@ -99,8 +99,26 @@ jobs:
                       1
                   )
 
+          # Set the Android launcher label shown under the app icon.
+          import re
+          content, count = re.subn(
+              r'<application\\b([^>]*?)\\bandroid:label="[^"]*"',
+              r'<application\\1android:label="RYAN TAXI"',
+              content,
+              count=1
+          )
+          if count == 0:
+              content, count = re.subn(
+                  r'<application\\b',
+                  '<application android:label="RYAN TAXI"',
+                  content,
+                  count=1
+              )
+          if count == 0:
+              raise SystemExit("ERROR: Could not set Android app label")
+
           manifest.write_text(content)
-          print("GPS permissions configured successfully.")
+          print("GPS permissions and RYAN TAXI launcher label configured successfully.")
           PY
 
       - name: Install Flutter packages
