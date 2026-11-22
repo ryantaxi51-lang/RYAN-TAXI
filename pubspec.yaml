@@ -32,6 +32,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - 20261123_153712.png
     - 20261122_222229.png
     - 20261123_114819.png
     - file_00000000ac0082079c868c75b27c5181.png

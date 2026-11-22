@@ -743,103 +743,28 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
 
   @override
   Widget build(BuildContext context) {
-    final phoneLabel = auth.currentUser?.phoneNumber ?? 'Macmiil qiimo leh';
+    final screen = MediaQuery.sizeOf(context);
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Colors.black,
       body: SafeArea(
-        child: Column(
-          children: [
-            // Branded top banner, matching the supplied white-screen concept.
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-                decoration: BoxDecoration(
-                  color: Colors.black,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: Colors.yellow, width: 3),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.local_taxi, color: Colors.yellow, size: 31),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          RichText(
-                            text: const TextSpan(
-                              style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, letterSpacing: 1),
-                              children: [
-                                TextSpan(text: 'RYAN ', style: TextStyle(color: Colors.yellow)),
-                                TextSpan(text: 'TAXI', style: TextStyle(color: Colors.white)),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 1),
-                          const Text(
-                            'SOO DHAWOOW MACMIIL',
-                            style: TextStyle(color: Colors.yellow, fontSize: 9, letterSpacing: 2.1),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Ogeysiisyada',
-                      onPressed: () {
-                        showDialog<void>(
-                          context: context,
-                          builder: (dialogContext) => AlertDialog(
-                            backgroundColor: card,
-                            title: const Text('Ogeysiisyada RYAN TAXI'),
-                            content: const SizedBox(
-                              width: 320,
-                              child: SingleChildScrollView(child: NoticeFeed()),
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(dialogContext),
-                                child: const Text('XIR'),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.notifications_none, color: Colors.white),
-                    ),
-                    PopupMenuButton<String>(
-                      tooltip: 'Menu',
-                      color: card,
-                      onSelected: (value) {
-                        if (value == 'logout') logout();
-                        if (value == 'location' && !locating) getPassengerLocation();
-                      },
-                      itemBuilder: (context) => const [
-                        PopupMenuItem(value: 'location', child: ListTile(
-                          dense: true,
-                          leading: Icon(Icons.my_location),
-                          title: Text('Cusboonaysii goobta'),
-                        )),
-                        PopupMenuItem(value: 'logout', child: ListTile(
-                          dense: true,
-                          leading: Icon(Icons.logout),
-                          title: Text('Ka bax'),
-                        )),
-                      ],
-                      icon: const Icon(Icons.menu, color: Colors.white),
-                    ),
-                  ],
-                ),
+        child: SizedBox.expand(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Isticmaal sawirka asalka ah ee user-ku bixiyey, wax dib-u-sawirid ah ma jirto.
+              Image.asset(
+                '20261123_153712.png',
+                fit: BoxFit.fill,
+                alignment: Alignment.center,
               ),
-            ),
-            // GPS map occupies the central white area, not the full screen background.
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              // GPS map wuxuu fadhiyaa booska madow ee dhexe ee sawirka.
+              Positioned(
+                left: screen.width * 0.025,
+                right: screen.width * 0.025,
+                top: screen.height * 0.145,
+                bottom: screen.height * 0.105,
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(8),
                   child: Stack(
                     children: [
                       FlutterMap(
@@ -867,8 +792,8 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                         ],
                       ),
                       Positioned(
-                        right: 12,
-                        bottom: 14,
+                        right: 10,
+                        bottom: 10,
                         child: Material(
                           color: Colors.black87,
                           shape: const CircleBorder(),
@@ -886,90 +811,123 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                           ),
                         ),
                       ),
+                      Positioned(
+                        left: 8,
+                        bottom: 8,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Colors.black87,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                            child: Text(
+                              destinationLocation == null
+                                  ? 'Taabo khariidadda meesha aad u socoto'
+                                  : 'Meesha aad u socoto waa la doortay',
+                              style: const TextStyle(color: Colors.white, fontSize: 11),
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
               ),
-            ),
-            // Compact directions and the large yellow booking button at the bottom.
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 7, 18, 10),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.location_on, color: Colors.amber, size: 19),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          destinationLocation == null
-                              ? 'Khariidadda taabo meesha aad u socoto'
-                              : 'Meesha aad u socoto waa la doortay',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      Text(
-                        '${onlineDrivers.length} ONLINE',
-                        style: const TextStyle(color: Colors.green, fontWeight: FontWeight.w900),
-                      ),
-                    ],
-                  ),
-                  if (auth.currentUser != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: PassengerTripStatus(passengerId: auth.currentUser!.uid),
-                    )
-                  else
-                    const Padding(
-                      padding: EdgeInsets.only(top: 4),
-                      child: Text(
-                        'Si aad taxi u dalbato, marka hore ku gal lambarkaaga.',
-                        style: TextStyle(color: Colors.black54, fontSize: 12),
-                      ),
+              // Menu iyo ogeysiisyo yaryar oo aan beddelayn sawirka asalka ah.
+              Positioned(
+                top: screen.height * 0.012,
+                right: 8,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Ogeysiisyada',
+                      onPressed: () {
+                        showDialog<void>(
+                          context: context,
+                          builder: (dialogContext) => AlertDialog(
+                            backgroundColor: card,
+                            title: const Text('Ogeysiisyada RYAN TAXI'),
+                            content: const SizedBox(
+                              width: 320,
+                              child: SingleChildScrollView(child: NoticeFeed()),
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(dialogContext),
+                                child: const Text('XIR'),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.notifications_none, color: Colors.yellow),
                     ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 62,
-                    child: ElevatedButton.icon(
-                      onPressed: searching ? null : searchNearestDriver,
-                      icon: searching
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
-                            )
-                          : const Icon(Icons.local_taxi, size: 25),
-                      label: Text(
-                        searching ? 'DALABKA DIRAYA...' : 'DALBO TAXI',
-                        style: const TextStyle(
-                          color: Colors.black87,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 20,
-                          letterSpacing: 0.7,
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.yellow,
-                        foregroundColor: Colors.black87,
-                        disabledBackgroundColor: Colors.yellow.withValues(alpha: 0.55),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                        elevation: 0,
-                      ),
+                    PopupMenuButton<String>(
+                      tooltip: 'Menu',
+                      color: card,
+                      onSelected: (value) {
+                        if (value == 'logout') logout();
+                        if (value == 'location' && !locating) getPassengerLocation();
+                      },
+                      itemBuilder: (context) => const [
+                        PopupMenuItem(value: 'location', child: ListTile(
+                          dense: true,
+                          leading: Icon(Icons.my_location),
+                          title: Text('Cusboonaysii goobta'),
+                        )),
+                        PopupMenuItem(value: 'logout', child: ListTile(
+                          dense: true,
+                          leading: Icon(Icons.logout),
+                          title: Text('Ka bax'),
+                        )),
+                      ],
+                      icon: const Icon(Icons.menu, color: Colors.yellow),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+              // Badhanka sawirka ku jira waxaa dusha ka saaran aag taabasho oo shaqaynaya.
+              Positioned(
+                left: screen.width * 0.05,
+                right: screen.width * 0.05,
+                bottom: screen.height * 0.012,
+                height: screen.height * 0.075,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(24),
+                    onTap: searching ? null : searchNearestDriver,
+                    child: Center(
+                      child: searching
+                          ? const SizedBox(
+                              width: 26,
+                              height: 26,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 3,
+                                color: Colors.black,
+                              ),
+                            )
+                          : const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+              ),
+              if (auth.currentUser != null)
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: screen.height * 0.092,
+                  child: PassengerTripStatus(passengerId: auth.currentUser!.uid),
+                ),
+            ],
+          ),
         ),
       ),
     );
-  }}
-
+  }
+}
 class PassengerTripStatus extends StatelessWidget {
   final String passengerId;
   const PassengerTripStatus({super.key, required this.passengerId});
