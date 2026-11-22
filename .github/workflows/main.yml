@@ -121,6 +121,28 @@ jobs:
           print("GPS permissions and RYAN TAXI launcher label configured successfully.")
           PY
 
+      - name: Prepare RYAN TAXI launcher icon from supplied image
+        run: |
+          python3 -m pip install --user Pillow
+          python3 - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+
+          source = Path("20261123_102724.png")
+          if not source.exists():
+              raise SystemExit("ERROR: supplied RYAN TAXI image is missing")
+
+          image = Image.open(source).convert("RGB")
+          # Keep the RYAN TAXI logo and small taxi/location mark from the flyer.
+          logo = image.crop((30, 35, 800, 365))
+          canvas = Image.new("RGB", (1024, 1024), "white")
+          logo.thumbnail((900, 850), Image.Resampling.LANCZOS)
+          canvas.paste(logo, ((1024 - logo.width) // 2, (1024 - logo.height) // 2))
+          Path("assets").mkdir(exist_ok=True)
+          canvas.save("assets/ryan_taxi_launcher_icon.png", optimize=True)
+          print("RYAN TAXI launcher icon prepared.")
+          PY
+
       - name: Install Flutter packages
         run: flutter pub get
 
