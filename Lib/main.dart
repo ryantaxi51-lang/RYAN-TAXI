@@ -714,6 +714,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
 
   @override
   Widget build(BuildContext context) {
+    final phoneLabel = auth.currentUser?.phoneNumber ?? 'Macmiil qiimo leh';
     return Scaffold(
       body: Stack(
         children: [
@@ -743,118 +744,215 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
             ],
           ),
 
+          // Passenger welcome header
           SafeArea(
             child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    backgroundColor: Colors.black87,
-                    child: IconButton(
-                      onPressed: logout,
-                      icon: const Icon(Icons.logout, color: Colors.white),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 15,
-                        vertical: 12,
-                      ),
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xF21A1A1A),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: Colors.white12),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black26, blurRadius: 14, offset: Offset(0, 5)),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 46,
+                      height: 46,
                       decoration: BoxDecoration(
-                        color: Colors.black87,
+                        color: green.withValues(alpha: 0.18),
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Text(
-                        'RYAN TAXI • HARGEYSA',
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                      child: const Icon(Icons.local_taxi, color: Colors.amber, size: 29),
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                            'RYAN TAXI',
+                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, letterSpacing: 1.1),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Ku soo dhawoow • $phoneLabel',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white70, fontSize: 11),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  CircleAvatar(
-                    backgroundColor: Colors.black87,
-                    child: IconButton(
-                      onPressed: locating ? null : getPassengerLocation,
-                      icon: locating
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.my_location),
+                    IconButton(
+                      tooltip: 'Ogeysiisyada',
+                      onPressed: () {
+                        showDialog<void>(
+                          context: context,
+                          builder: (dialogContext) => AlertDialog(
+                            backgroundColor: card,
+                            title: const Text('Ogeysiisyada RYAN TAXI'),
+                            content: const SizedBox(
+                              width: 320,
+                              child: SingleChildScrollView(child: NoticeFeed()),
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(dialogContext),
+                                child: const Text('XIR'),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.notifications_none, color: Colors.white),
                     ),
-                  ),
-                ],
+                    PopupMenuButton<String>(
+                      tooltip: 'Menu',
+                      color: card,
+                      onSelected: (value) {
+                        if (value == 'logout') logout();
+                        if (value == 'location' && !locating) getPassengerLocation();
+                      },
+                      itemBuilder: (context) => const [
+                        PopupMenuItem(value: 'location', child: ListTile(
+                          dense: true,
+                          leading: Icon(Icons.my_location),
+                          title: Text('Cusboonaysii goobta'),
+                        )),
+                        PopupMenuItem(value: 'logout', child: ListTile(
+                          dense: true,
+                          leading: Icon(Icons.logout),
+                          title: Text('Ka bax'),
+                        )),
+                      ],
+                      icon: const Icon(Icons.menu, color: Colors.white),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
 
+          // Floating current-location control
           Positioned(
-            left: 15,
-            right: 15,
-            bottom: 25,
-            child: Column(
-              children: [
-                const NoticeFeed(),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 15,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black87,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.local_taxi, color: Colors.yellow),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Darawallo ONLINE ah: ${onlineDrivers.length}',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+            right: 16,
+            bottom: 340,
+            child: Material(
+              color: Colors.black87,
+              shape: const CircleBorder(),
+              elevation: 5,
+              child: IconButton(
+                tooltip: 'Goobtayda',
+                onPressed: locating ? null : getPassengerLocation,
+                icon: locating
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.my_location, color: Colors.white),
+              ),
+            ),
+          ),
+
+          // Booking panel
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 12,
+            child: SafeArea(
+              top: false,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
+                decoration: BoxDecoration(
+                  color: const Color(0xF21A1A1A),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: Colors.white12),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black38, blurRadius: 18, offset: Offset(0, 6)),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.location_on, color: Colors.amber, size: 20),
+                        const SizedBox(width: 7),
+                        const Expanded(
+                          child: Text(
+                            'Xaggee ayaan kuu dirnaa taxi-ga?',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: green.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            '${onlineDrivers.length} ONLINE',
+                            style: const TextStyle(color: Colors.lightGreenAccent, fontWeight: FontWeight.bold, fontSize: 11),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    if (destinationLocation == null)
+                      const Text(
+                        'Khariidadda taabo meesha aad u socoto si calan cas uga muuqdo.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white70, fontSize: 12),
+                      )
+                    else
+                      const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.flag, color: Colors.redAccent, size: 17),
+                          SizedBox(width: 6),
+                          Text('Meesha aad u socoto waa la doortay', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Khariidadda taabo meesha aad u socoto (calanka cas).',
-                  style: TextStyle(color: Colors.white70),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  height: 58,
-                  child: ElevatedButton.icon(
-                    onPressed: searching ? null : searchNearestDriver,
-                    icon: const Icon(Icons.local_taxi),
-                    label: Text(
-                      searching
-                          ? 'DALABKA DIRAYA...'
-                          : 'DALBO TAXI',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
+                    const SizedBox(height: 10),
+                    if (auth.currentUser != null)
+                      PassengerTripStatus(passengerId: auth.currentUser!.uid)
+                    else
+                      const Text(
+                        'Si aad taxi u dalbato, marka hore ku gal lambarkaaga.',
+                        style: TextStyle(color: Colors.white70),
+                        textAlign: TextAlign.center,
+                      ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 56,
+                      child: ElevatedButton.icon(
+                        onPressed: searching ? null : searchNearestDriver,
+                        icon: searching
+                            ? const SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            : const Icon(Icons.local_taxi, size: 23),
+                        label: Text(
+                          searching ? 'DALABKA DIRAYA...' : 'DALBO TAXI',
+                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, letterSpacing: 0.5),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: green,
+                          foregroundColor: Colors.white,
+                          disabledBackgroundColor: green.withValues(alpha: 0.55),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        ),
                       ),
                     ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: green,
-                      foregroundColor: Colors.white,
-                    ),
-                  ),
+                  ],
                 ),
-                const SizedBox(height: 10),
-                if (auth.currentUser != null)
-                  PassengerTripStatus(passengerId: auth.currentUser!.uid)
-                else
-                  const Text(
-                    'Tijaabo: si aad taxi u dalbato, marka hore ku gal lambarkaaga.',
-                    style: TextStyle(color: Colors.white70),
-                  ),
-              ],
+              ),
             ),
           ),
         ],
