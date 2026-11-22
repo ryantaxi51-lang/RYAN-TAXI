@@ -257,28 +257,6 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                         : const Text('NEXT'),
                   ),
                 ),
-                // DEMO BUTTON - VIEW PASSENGER DASHBOARD WITHOUT OTP
-                const SizedBox(height: 15),
-                SizedBox(
-                  width: double.infinity,
-                  height: 55,
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: green,
-                      side: const BorderSide(color: green),
-                    ),
-                    onPressed: () {
-                      Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const CustomerDashboard(),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.visibility),
-                    label: const Text('TIJAABI APP-KA'),
-                  ),
-                ),
                 const SizedBox(height: 25),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
