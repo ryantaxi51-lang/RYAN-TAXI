@@ -1178,43 +1178,46 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
     if (loading) return;
 
     setState(() => loading = true);
+    String stage = 'hubinta oggolaanshaha';
 
     try {
-      final statusSnapshot =
-          await rtdb.ref('driverStatus/${widget.driverId}').get();
+      final statusSnapshot = await rtdb
+          .ref('driverStatus/${widget.driverId}')
+          .get()
+          .timeout(const Duration(seconds: 12));
 
       if (statusSnapshot.value?.toString() != 'approved') {
-        showMessage('Weli laguma ansixin ama waa lagu hakiyey.');
-        return;
+        throw Exception('Akoonka darawalka weli lama ansixin. La xiriir maamulka.');
       }
 
+      stage = 'hubinta GPS-ka';
       if (!await checkLocationPermission()) return;
 
+      stage = 'helitaanka goobta GPS-ka';
       final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
         ),
-      );
+      ).timeout(const Duration(seconds: 18));
 
-      final driverDoc =
-          await db.collection('drivers').doc(widget.driverId).get();
+      stage = 'diyaarinta GPS-ka';
+      await locationRef.onDisconnect().remove()
+          .timeout(const Duration(seconds: 12));
 
-      final driverData = driverDoc.data() ?? {};
-
-      await locationRef.onDisconnect().remove();
-
+      stage = 'dirista goobtaada';
       await locationRef.set({
         'latitude': position.latitude,
         'longitude': position.longitude,
         'updatedAt': ServerValue.timestamp,
-      });
+      }).timeout(const Duration(seconds: 15));
 
+      stage = 'cusboonaysiinta xaaladda darawalka';
       await db.collection('drivers').doc(widget.driverId).update({
         'online': true,
-      });
+      }).timeout(const Duration(seconds: 15));
 
-      positionSubscription?.cancel();
-
+      await positionSubscription?.cancel();
       positionSubscription = Geolocator.getPositionStream(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
@@ -1222,20 +1225,29 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
         ),
       ).listen((position) async {
         if (!online && !loading) return;
-
         try {
           await locationRef.update({
             'latitude': position.latitude,
             'longitude': position.longitude,
             'updatedAt': ServerValue.timestamp,
-          });
+          }).timeout(const Duration(seconds: 10));
         } catch (_) {}
       });
 
       if (mounted) setState(() => online = true);
       showMessage('Waxaad hadda tahay ONLINE.');
     } catch (e) {
-      showMessage('ONLINE ma noqon kartid: $e');
+      // Ka saar goobta la qoray haddii hawsha kale fashilanto.
+      try {
+        await locationRef.remove().timeout(const Duration(seconds: 8));
+      } catch (_) {}
+      try {
+        await db.collection('drivers').doc(widget.driverId).update({
+          'online': false,
+        }).timeout(const Duration(seconds: 8));
+      } catch (_) {}
+
+      showMessage('ONLINE wuu fashilmay intii lagu jiray $stage: $e');
     } finally {
       if (mounted) setState(() => loading = false);
     }
