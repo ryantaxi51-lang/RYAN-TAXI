@@ -1,11 +1,11 @@
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_database/firebase_database.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -32,9 +32,26 @@ const LatLng hargeisaCenter = LatLng(9.5624, 44.0770);
 final db = FirebaseFirestore.instance;
 final auth = FirebaseAuth.instance;
 final rtdb = FirebaseDatabase.instance;
-final functions = FirebaseFunctions.instanceFor(region: 'europe-west1');
 
 String money(num amount) => 'SLSH ${amount.toStringAsFixed(0)}';
+
+String normalizeDriverPhone(String input) {
+  var digits = input.replaceAll(RegExp(r'[^0-9]'), '');
+  if (digits.startsWith('252')) digits = digits.substring(3);
+  if (digits.startsWith('0')) digits = digits.substring(1);
+  return '+252$digits';
+}
+
+String driverAuthEmail(String phone) {
+  final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+  return 'driver$digits@ryantaxi.app';
+}
+
+String generateDriverPassword() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#%';
+  final random = math.Random.secure();
+  return List.generate(16, (_) => chars[random.nextInt(chars.length)]).join();
+}
 
 class RyanTaxiApp extends StatelessWidget {
   const RyanTaxiApp({super.key});
@@ -270,10 +287,10 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                       onPressed: () => Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => const DriverScreen(),
+                          builder: (_) => const DriverLoginScreen(),
                         ),
                       ),
-                      child: const Text('Darawal'),
+                      child: const Text('Darawal - Gal'),
                     ),
                     const Text('|'),
                     TextButton(
@@ -908,153 +925,7 @@ class PassengerTripStatus extends StatelessWidget {
   }
 }
 
-// DRIVER REGISTRATION WITH FIREBASE PHONE AUTH
-class DriverScreen extends StatefulWidget {
-  const DriverScreen({super.key});
-  @override
-  State<DriverScreen> createState() => _DriverScreenState();
-}
-
-class _DriverScreenState extends State<DriverScreen> {
-  final name = TextEditingController();
-  final email = TextEditingController();
-  final phone = TextEditingController();
-  final vehicle = TextEditingController();
-  final plate = TextEditingController();
-  bool loading = false;
-
-  void message(String value) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
-  }
-
-  String normalizePhone(String input) {
-    var digits = input.replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.startsWith('252')) digits = digits.substring(3);
-    if (digits.startsWith('0')) digits = digits.substring(1);
-    return '+252$digits';
-  }
-
-  Future<void> submit() async {
-    final driverName = name.text.trim();
-    final driverEmail = email.text.trim().toLowerCase();
-    final normalizedPhone = normalizePhone(phone.text);
-    if ([driverName, driverEmail, phone.text.trim(), vehicle.text.trim(), plate.text.trim()]
-        .any((value) => value.isEmpty)) {
-      message('Dhammaan meelaha buuxi.');
-      return;
-    }
-    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(driverEmail)) {
-      message('Geli Gmail sax ah.');
-      return;
-    }
-    if (normalizedPhone.length < 11 || normalizedPhone.length > 13) {
-      message('Telefoon sax ah geli.');
-      return;
-    }
-
-    setState(() => loading = true);
-    try {
-      if (auth.currentUser != null) await auth.signOut();
-      final callable = functions.httpsCallable('registerDriver');
-      await callable.call({
-        'name': driverName,
-        'email': driverEmail,
-        'phone': normalizedPhone,
-        'vehicle': vehicle.text.trim(),
-        'plate': plate.text.trim(),
-      });
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('CODSIGA WAA LA DIRAY'),
-          content: Text('Password-ka gelitaanka waxaa lagu diray $driverEmail. '
-              'Fadlan hubi Inbox-ka iyo Spam-ka. Maamulka ayaa dib u eegaya codsigaaga.'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('HAGAAG'),
-            ),
-          ],
-        ),
-      );
-      if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const DriverLoginScreen()),
-      );
-    } on FirebaseFunctionsException catch (e) {
-      message(e.message ?? 'Codsiga lama diri karin. Isku day mar kale.');
-    } on FirebaseAuthException catch (e) {
-      message(e.message ?? 'Akoonka lama abuuri karin.');
-    } catch (e) {
-      message('Khalad ayaa dhacay: $e');
-    } finally {
-      if (mounted) setState(() => loading = false);
-    }
-  }
-
-  Widget field(String label, TextEditingController controller, IconData icon,
-          {TextInputType type = TextInputType.text}) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: TextField(
-          controller: controller,
-          keyboardType: type,
-          decoration: InputDecoration(
-            labelText: label,
-            prefixIcon: Icon(icon),
-            border: const OutlineInputBorder(),
-          ),
-        ),
-      );
-
-  @override
-  void dispose() {
-    name.dispose();
-    email.dispose();
-    phone.dispose();
-    vehicle.dispose();
-    plate.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Driver Registration')),
-        body: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            const Icon(Icons.local_taxi, color: green, size: 65),
-            field('Magaca oo buuxa', name, Icons.person),
-            field('Gmail-kaaga', email, Icons.email, type: TextInputType.emailAddress),
-            field('Telefoonka', phone, Icons.phone, type: TextInputType.phone),
-            field('Nooca gaadhiga', vehicle, Icons.directions_car),
-            field('Lambarka taarikada', plate, Icons.confirmation_number),
-            SizedBox(
-              height: 55,
-              child: ElevatedButton(
-                onPressed: loading ? null : submit,
-                style: ElevatedButton.styleFrom(backgroundColor: green),
-                child: loading
-                    ? const CircularProgressIndicator()
-                    : const Text('DIR CODSIGA OO HEL PASSWORD'),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextButton(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const DriverLoginScreen()),
-              ),
-              child: const Text('Hore ma u heshay password? GAL'),
-            ),
-          ],
-        ),
-      );
-}
-
+// DRIVER LOGIN - accounts are created by the admin
 class DriverLoginScreen extends StatefulWidget {
   const DriverLoginScreen({super.key});
   @override
@@ -1062,7 +933,7 @@ class DriverLoginScreen extends StatefulWidget {
 }
 
 class _DriverLoginScreenState extends State<DriverLoginScreen> {
-  final email = TextEditingController();
+  final phone = TextEditingController();
   final password = TextEditingController();
   bool loading = false;
   bool hidePassword = true;
@@ -1073,15 +944,16 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
   }
 
   Future<void> login() async {
-    final address = email.text.trim().toLowerCase();
-    if (address.isEmpty || password.text.isEmpty) {
-      message('Geli Gmail-ka iyo password-ka.');
+    final normalizedPhone = normalizeDriverPhone(phone.text);
+    final digits = normalizedPhone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.length < 11 || digits.length > 13 || password.text.isEmpty) {
+      message('Geli telefoon sax ah iyo password-ka.');
       return;
     }
     setState(() => loading = true);
     try {
       final credential = await auth.signInWithEmailAndPassword(
-        email: address,
+        email: driverAuthEmail(normalizedPhone),
         password: password.text,
       );
       final user = credential.user;
@@ -1098,7 +970,7 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
         (_) => false,
       );
     } on FirebaseAuthException catch (e) {
-      message(e.message ?? 'Gmail ama password khaldan.');
+      message(e.message ?? 'Telefoon ama password khaldan.');
     } catch (e) {
       message('Gelitaanka wuu fashilmay: $e');
     } finally {
@@ -1108,7 +980,7 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
 
   @override
   void dispose() {
-    email.dispose();
+    phone.dispose();
     password.dispose();
     super.dispose();
   }
@@ -1124,11 +996,12 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
                 const Icon(Icons.local_taxi, color: green, size: 75),
                 const SizedBox(height: 24),
                 TextField(
-                  controller: email,
-                  keyboardType: TextInputType.emailAddress,
+                  controller: phone,
+                  keyboardType: TextInputType.phone,
                   decoration: const InputDecoration(
-                    labelText: 'Gmail',
-                    prefixIcon: Icon(Icons.email),
+                    labelText: 'Telefoonka',
+                    prefixIcon: Icon(Icons.phone),
+                    prefixText: '+252 ',
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -1137,7 +1010,7 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
                   controller: password,
                   obscureText: hidePassword,
                   decoration: InputDecoration(
-                    labelText: 'Password-ka laguu soo diray',
+                    labelText: 'Password-ka maamulka ku siiyey',
                     prefixIcon: const Icon(Icons.lock),
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
@@ -1158,20 +1031,13 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
                         : const Text('GAL DARAWAL'),
                   ),
                 ),
-                TextButton(
-                  onPressed: () => Navigator.pushReplacement(
-                    context,
-                    MaterialPageRoute(builder: (_) => const DriverScreen()),
-                  ),
-                  child: const Text('Codso ku biirista RYAN TAXI'),
-                ),
               ],
             ),
           ),
         ),
       );
 }
-
+ 
 // DRIVER PENDING / APPROVAL STATUS
 class DriverPendingScreen extends StatelessWidget {
   final String driverId;
@@ -1956,6 +1822,177 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
   }
 }
 
+// ADMIN ADDS A DRIVER WITHOUT CLOUD FUNCTIONS
+class AddDriverForm extends StatefulWidget {
+  const AddDriverForm({super.key});
+
+  @override
+  State<AddDriverForm> createState() => _AddDriverFormState();
+}
+
+class _AddDriverFormState extends State<AddDriverForm> {
+  final name = TextEditingController();
+  final phone = TextEditingController();
+  final vehicle = TextEditingController();
+  final plate = TextEditingController();
+  bool loading = false;
+
+  void message(String value) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
+  }
+
+  Future<void> addDriver() async {
+    final driverName = name.text.trim();
+    final normalizedPhone = normalizeDriverPhone(phone.text);
+    final digits = normalizedPhone.replaceAll(RegExp(r'[^0-9]'), '');
+    final car = vehicle.text.trim();
+    final carPlate = plate.text.trim();
+
+    if (driverName.isEmpty || car.isEmpty || carPlate.isEmpty ||
+        digits.length < 11 || digits.length > 13) {
+      message('Fadlan buuxi magaca, telefoon sax ah, gaariga iyo taarikada.');
+      return;
+    }
+    if (auth.currentUser?.uid != adminUid) {
+      message('Kaliya maamulka ayaa darawal ku dari kara.');
+      return;
+    }
+
+    setState(() => loading = true);
+    FirebaseApp? creatorApp;
+    FirebaseAuth? creatorAuth;
+    User? createdUser;
+    try {
+      final existing = await db.collection('drivers')
+          .where('phone', isEqualTo: normalizedPhone).limit(1).get();
+      if (existing.docs.isNotEmpty) {
+        throw Exception('Telefoonkan darawal kale ayaa hore loogu diiwaangeliyey.');
+      }
+
+      final loginEmail = driverAuthEmail(normalizedPhone);
+      final generatedPassword = generateDriverPassword();
+      creatorApp = await Firebase.initializeApp(
+        name: 'driverCreator_${DateTime.now().microsecondsSinceEpoch}',
+        options: Firebase.app().options,
+      );
+      creatorAuth = FirebaseAuth.instanceFor(app: creatorApp);
+      final credential = await creatorAuth.createUserWithEmailAndPassword(
+        email: loginEmail,
+        password: generatedPassword,
+      );
+      createdUser = credential.user;
+      if (createdUser == null) throw Exception('Akoonka darawalka lama abuuri karin.');
+
+      await db.collection('drivers').doc(createdUser.uid).set({
+        'uid': createdUser.uid,
+        'name': driverName,
+        'phone': normalizedPhone,
+        'authEmail': loginEmail,
+        'vehicle': car,
+        'plate': carPlate,
+        'status': 'approved',
+        'online': false,
+        'createdAt': FieldValue.serverTimestamp(),
+        'createdBy': adminUid,
+      });
+
+      await rtdb.ref('driverStatus/${createdUser.uid}').set('approved');
+
+      name.clear();
+      phone.clear();
+      vehicle.clear();
+      plate.clear();
+
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('DARAWALKA WAA LA KU DARAY'),
+          content: SelectableText(
+            'Magaca: $driverName\n'
+            'Telefoon: $normalizedPhone\n\n'
+            'PASSWORD-KA DARAWALKA:\n$generatedPassword\n\n'
+            'U dhiib darawalka. Mar dambe app-ku ma kaydinayo password-kan qoraal ahaan.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('HAGAAG'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (createdUser != null) {
+        await db.collection('drivers').doc(createdUser.uid).delete().catchError((_) {});
+        await rtdb.ref('driverStatus/${createdUser.uid}').remove().catchError((_) {});
+        await creatorAuth?.currentUser?.delete().catchError((_) {});
+      }
+      message('Darawal lama darin: $e');
+    } finally {
+      await creatorAuth?.signOut().catchError((_) {});
+      await creatorApp?.delete().catchError((_) {});
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Widget field(String label, TextEditingController controller, IconData icon,
+      {TextInputType type = TextInputType.text}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextField(
+        controller: controller,
+        keyboardType: type,
+        decoration: InputDecoration(
+          labelText: label,
+          prefixIcon: Icon(icon),
+          border: const OutlineInputBorder(),
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    name.dispose();
+    phone.dispose();
+    vehicle.dispose();
+    plate.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      color: card,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          children: [
+            field('NAME', name, Icons.person),
+            field('PHONE', phone, Icons.phone, type: TextInputType.phone),
+            field('CAR NAME', vehicle, Icons.directions_car),
+            field('PLATE NUMBER', plate, Icons.confirmation_number),
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: ElevatedButton(
+                onPressed: loading ? null : addDriver,
+                style: ElevatedButton.styleFrom(backgroundColor: green),
+                child: loading
+                    ? const CircularProgressIndicator()
+                    : const Text('ADD DRIVER'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 // ADMIN DASHBOARD
 class AdminDashboard extends StatelessWidget {
   const AdminDashboard({super.key});
@@ -2038,6 +2075,9 @@ class AdminDashboard extends StatelessWidget {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 20),
+                      const SectionTitle('KU DAR DARAWAL'),
+                      const AddDriverForm(),
                       const SizedBox(height: 20),
                       const SectionTitle('MAAMUL DARAWALLADA'),
                       if (drivers.isEmpty)
@@ -2246,38 +2286,12 @@ class DriverAdminCard extends StatelessWidget {
                 fontSize: 17,
               ),
             ),
-            Text('Gmail: ${data['email'] ?? '—'}'),
             Text('Telefoon: ${data['phone'] ?? '—'}'),
             Text('Gaadhi: ${data['vehicle'] ?? '—'}'),
             Text('Taariko: ${data['plate'] ?? '—'}'),
             const SizedBox(height: 6),
             Text('Xaalad: $status'),
-            OutlinedButton.icon(
-              onPressed: () async {
-                try {
-                  await functions.httpsCallable('resetDriverPassword').call({'driverId': id});
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Password cusub waxaa loo diray ${data['email'] ?? 'Gmail-ka darawalka'}.')),
-                    );
-                  }
-                } on FirebaseFunctionsException catch (e) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(e.message ?? 'Password dib looma diri karin.')),
-                    );
-                  }
-                } catch (e) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Khalad: $e')),
-                    );
-                  }
-                }
-              },
-              icon: const Icon(Icons.lock_reset),
-              label: const Text('DIB U SAMEE PASSWORD'),
-            ),
+
 
             if (status == 'pending')
               Wrap(
