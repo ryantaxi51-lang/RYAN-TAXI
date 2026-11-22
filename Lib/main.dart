@@ -716,75 +716,43 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   Widget build(BuildContext context) {
     final phoneLabel = auth.currentUser?.phoneNumber ?? 'Macmiil qiimo leh';
     return Scaffold(
-      body: Stack(
-        children: [
-          FlutterMap(
-            mapController: mapController,
-            options: MapOptions(
-              initialCenter: hargeisaCenter,
-              initialZoom: 13,
-              minZoom: 10,
-              maxZoom: 18,
-              onTap: (tapPosition, point) {
-                setState(() => destinationLocation = point);
-              },
-            ),
-            children: [
-              TileLayer(
-                urlTemplate:
-                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.ryantaxi.ryan_taxi',
-              ),
-              MarkerLayer(markers: buildMarkers()),
-              RichAttributionWidget(
-                attributions: [
-                  TextSourceAttribution('© OpenStreetMap contributors'),
-                ],
-              ),
-            ],
-          ),
-
-          // Passenger welcome header
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Branded top banner, matching the supplied white-screen concept.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
                 decoration: BoxDecoration(
-                  color: const Color(0xF21A1A1A),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.white12),
-                  boxShadow: const [
-                    BoxShadow(color: Colors.black26, blurRadius: 14, offset: Offset(0, 5)),
-                  ],
+                  color: Colors.black,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: Colors.yellow, width: 3),
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      width: 46,
-                      height: 46,
-                      decoration: BoxDecoration(
-                        color: green.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Icon(Icons.local_taxi, color: Colors.amber, size: 29),
-                    ),
-                    const SizedBox(width: 11),
+                    const Icon(Icons.local_taxi, color: Colors.yellow, size: 31),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Text(
-                            'RYAN TAXI',
-                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, letterSpacing: 1.1),
+                          RichText(
+                            text: const TextSpan(
+                              style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, letterSpacing: 1),
+                              children: [
+                                TextSpan(text: 'RYAN ', style: TextStyle(color: Colors.yellow)),
+                                TextSpan(text: 'TAXI', style: TextStyle(color: Colors.white)),
+                              ],
+                            ),
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'Ku soo dhawoow • $phoneLabel',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Colors.white70, fontSize: 11),
+                          const SizedBox(height: 1),
+                          const Text(
+                            'SOO DHAWOOW MACMIIL',
+                            style: TextStyle(color: Colors.yellow, fontSize: 9, letterSpacing: 2.1),
                           ),
                         ],
                       ),
@@ -837,129 +805,141 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                 ),
               ),
             ),
-          ),
-
-          // Floating current-location control
-          Positioned(
-            right: 16,
-            bottom: 340,
-            child: Material(
-              color: Colors.black87,
-              shape: const CircleBorder(),
-              elevation: 5,
-              child: IconButton(
-                tooltip: 'Goobtayda',
-                onPressed: locating ? null : getPassengerLocation,
-                icon: locating
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.my_location, color: Colors.white),
-              ),
-            ),
-          ),
-
-          // Booking panel
-          Positioned(
-            left: 12,
-            right: 12,
-            bottom: 12,
-            child: SafeArea(
-              top: false,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
-                decoration: BoxDecoration(
-                  color: const Color(0xF21A1A1A),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: Colors.white12),
-                  boxShadow: const [
-                    BoxShadow(color: Colors.black38, blurRadius: 18, offset: Offset(0, 6)),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.location_on, color: Colors.amber, size: 20),
-                        const SizedBox(width: 7),
-                        const Expanded(
-                          child: Text(
-                            'Xaggee ayaan kuu dirnaa taxi-ga?',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                          ),
+            // GPS map occupies the central white area, not the full screen background.
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: Stack(
+                    children: [
+                      FlutterMap(
+                        mapController: mapController,
+                        options: MapOptions(
+                          initialCenter: hargeisaCenter,
+                          initialZoom: 13,
+                          minZoom: 10,
+                          maxZoom: 18,
+                          onTap: (tapPosition, point) {
+                            setState(() => destinationLocation = point);
+                          },
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: green.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            '${onlineDrivers.length} ONLINE',
-                            style: const TextStyle(color: Colors.lightGreenAccent, fontWeight: FontWeight.bold, fontSize: 11),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    if (destinationLocation == null)
-                      const Text(
-                        'Khariidadda taabo meesha aad u socoto si calan cas uga muuqdo.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white70, fontSize: 12),
-                      )
-                    else
-                      const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.flag, color: Colors.redAccent, size: 17),
-                          SizedBox(width: 6),
-                          Text('Meesha aad u socoto waa la doortay', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                          TileLayer(
+                            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                            userAgentPackageName: 'com.ryantaxi.ryan_taxi',
+                          ),
+                          MarkerLayer(markers: buildMarkers()),
+                          RichAttributionWidget(
+                            attributions: [
+                              TextSourceAttribution('© OpenStreetMap contributors'),
+                            ],
+                          ),
                         ],
                       ),
-                    const SizedBox(height: 10),
-                    if (auth.currentUser != null)
-                      PassengerTripStatus(passengerId: auth.currentUser!.uid)
-                    else
-                      const Text(
-                        'Si aad taxi u dalbato, marka hore ku gal lambarkaaga.',
-                        style: TextStyle(color: Colors.white70),
-                        textAlign: TextAlign.center,
-                      ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 56,
-                      child: ElevatedButton.icon(
-                        onPressed: searching ? null : searchNearestDriver,
-                        icon: searching
-                            ? const SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                            : const Icon(Icons.local_taxi, size: 23),
-                        label: Text(
-                          searching ? 'DALABKA DIRAYA...' : 'DALBO TAXI',
-                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, letterSpacing: 0.5),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: green,
-                          foregroundColor: Colors.white,
-                          disabledBackgroundColor: green.withValues(alpha: 0.55),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      Positioned(
+                        right: 12,
+                        bottom: 14,
+                        child: Material(
+                          color: Colors.black87,
+                          shape: const CircleBorder(),
+                          elevation: 4,
+                          child: IconButton(
+                            tooltip: 'Goobtayda GPS',
+                            onPressed: locating ? null : getPassengerLocation,
+                            icon: locating
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  )
+                                : const Icon(Icons.my_location, color: Colors.white),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+            // Compact directions and the large yellow booking button at the bottom.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 7, 18, 10),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.location_on, color: Colors.amber, size: 19),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          destinationLocation == null
+                              ? 'Khariidadda taabo meesha aad u socoto'
+                              : 'Meesha aad u socoto waa la doortay',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      Text(
+                        '${onlineDrivers.length} ONLINE',
+                        style: const TextStyle(color: Colors.green, fontWeight: FontWeight.w900),
+                      ),
+                    ],
+                  ),
+                  if (auth.currentUser != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: PassengerTripStatus(passengerId: auth.currentUser!.uid),
+                    )
+                  else
+                    const Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Si aad taxi u dalbato, marka hore ku gal lambarkaaga.',
+                        style: TextStyle(color: Colors.black54, fontSize: 12),
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 62,
+                    child: ElevatedButton.icon(
+                      onPressed: searching ? null : searchNearestDriver,
+                      icon: searching
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                            )
+                          : const Icon(Icons.local_taxi, size: 25),
+                      label: Text(
+                        searching ? 'DALABKA DIRAYA...' : 'DALBO TAXI',
+                        style: const TextStyle(
+                          color: Colors.black87,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 20,
+                          letterSpacing: 0.7,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.yellow,
+                        foregroundColor: Colors.black87,
+                        disabledBackgroundColor: Colors.yellow.withValues(alpha: 0.55),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                        elevation: 0,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
-  }
-}
+  }}
 
 class PassengerTripStatus extends StatelessWidget {
   final String passengerId;
