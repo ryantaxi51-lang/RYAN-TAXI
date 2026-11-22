@@ -90,13 +90,42 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    timer = Timer(const Duration(seconds: 2), () {
-      if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const PhoneLoginScreen()),
-      );
-    });
+    timer = Timer(const Duration(seconds: 2), _openSavedSession);
+  }
+
+  Future<void> _openSavedSession() async {
+    if (!mounted) return;
+    Widget destination = const PhoneLoginScreen();
+    final user = auth.currentUser;
+
+    if (user != null) {
+      if (user.uid == adminUid) {
+        destination = const AdminDashboard();
+      } else {
+        try {
+          final driver = await db.collection('drivers').doc(user.uid).get()
+              .timeout(const Duration(seconds: 10));
+          if (driver.exists) {
+            final status = driver.data()?['status']?.toString() ?? 'pending';
+            destination = status == 'approved'
+                ? DriverHomeScreen(driverId: user.uid)
+                : DriverPendingScreen(driverId: user.uid);
+          } else {
+            destination = const CustomerDashboard();
+          }
+        } catch (_) {
+          // Keep an authenticated session usable if the profile lookup is
+          // temporarily unavailable; the normal customer screen is fallback.
+          destination = const CustomerDashboard();
+        }
+      }
+    }
+
+    if (!mounted) return;
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => destination),
+    );
   }
 
   @override
@@ -1385,10 +1414,42 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
       appBar: AppBar(
         title: const Text('RYAN TAXI - DARAWAL'),
         actions: [
-          IconButton(
-            onPressed: logout,
-            icon: const Icon(Icons.logout),
-            tooltip: 'Ka bax',
+          PopupMenuButton<String>(
+            tooltip: 'Exit iyo Logout',
+            onSelected: (value) async {
+              if (value == 'customer') {
+                await goOffline();
+                if (!mounted) return;
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(builder: (_) => const CustomerDashboard()),
+                  (_) => false,
+                );
+              } else if (value == 'logout') {
+                await logout();
+              }
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: 'customer',
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.home_outlined),
+                  title: Text('EXIT - Shaashadda macaamiisha'),
+                  subtitle: Text('Account-ka wuu furnaanayaa'),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'logout',
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.logout),
+                  title: Text('LOGOUT - Ka xir account-ka'),
+                  subtitle: Text('Mar kale password ayaa loo baahanayaa'),
+                ),
+              ),
+            ],
+            icon: const Icon(Icons.more_vert),
           ),
         ],
       ),
