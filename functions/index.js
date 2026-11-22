@@ -124,7 +124,7 @@ exports.registerDriver = onCall(
         email,
         password: makePassword(),
         displayName: name,
-        disabled: true,
+        disabled: false,
       });
 
       const reserved = await reserveUniquePassword(userRecord.uid);
