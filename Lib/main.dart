@@ -1576,6 +1576,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
                 ),
                 const SizedBox(height: 18),
                 DriverDailySummary(driverId: widget.driverId),
+                const SizedBox(height: 12),
+                DriverCommissionPanel(driverId: widget.driverId),
                 const SizedBox(height: 15),
                 DriverTripInbox(driverId: widget.driverId),
                 const SizedBox(height: 12),
@@ -2045,6 +2047,95 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
             if (activeTrip == null && requests.isEmpty)
               const SizedBox.shrink(),
           ],
+        );
+      },
+    );
+  }
+}
+
+
+class DriverCommissionPanel extends StatelessWidget {
+  final String driverId;
+  const DriverCommissionPanel({super.key, required this.driverId});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: db.collection('drivers').doc(driverId).snapshots(),
+      builder: (context, driverSnapshot) {
+        final driver = driverSnapshot.data?.data() ?? {};
+        final hold = driver['commissionHold'] == true;
+        final count = (driver['commissionBatchCount'] as num?)?.toInt() ?? 0;
+        final total = (driver['commissionPendingTotal'] as num?)?.toDouble() ?? 0;
+        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: db.collection('driverCommissions').where('driverId', isEqualTo: driverId).snapshots(),
+          builder: (context, snapshot) {
+            final rows = [...(snapshot.data?.docs ?? [])];
+            rows.sort((a, b) {
+              final at = a.data()['createdAt'];
+              final bt = b.data()['createdAt'];
+              final am = at is Timestamp ? at.millisecondsSinceEpoch : 0;
+              final bm = bt is Timestamp ? bt.millisecondsSinceEpoch : 0;
+              return bm.compareTo(am);
+            });
+            return Card(
+              color: card,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text('KOMISHANKAYGA', style: TextStyle(color: green, fontWeight: FontWeight.bold, fontSize: 16)),
+                    const SizedBox(height: 8),
+                    Text(money(total), style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+                    Text('$count / 50 safar oo xisaab-celin sugaya', style: const TextStyle(color: Colors.white70)),
+                    if (hold) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.orange.withOpacity(0.14),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.orange),
+                        ),
+                        child: const Text('Sug inta lagaa jarayo komishanka si aad u sii wadato shaqada. Fadlan la xiriir maamulka RYAN TAXI.',
+                          style: TextStyle(color: Colors.orange, fontWeight: FontWeight.w600)),
+                      ),
+                    ],
+                    const Divider(height: 22),
+                    const Text('SAFARRADA IYO KOMISHANKOODA', style: TextStyle(fontWeight: FontWeight.bold)),
+                    if (rows.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Text('Weli komishan safar laguma diiwaangelin.', style: TextStyle(color: Colors.white70)),
+                      )
+                    else
+                      ...rows.map((doc) {
+                        final row = doc.data();
+                        final settled = row['status'] == 'settled';
+                        final shortId = doc.id.substring(0, doc.id.length > 8 ? 8 : doc.id.length);
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: Text('Safar #$shortId'),
+                          subtitle: Text('Qiimaha: ${money((row['fareSLSH'] as num?) ?? 0)} • ${(row['commissionPercent'] as num?)?.toStringAsFixed(1) ?? '—'}%'),
+                          trailing: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(money((row['commissionSLSH'] as num?) ?? 0), style: const TextStyle(fontWeight: FontWeight.bold)),
+                              Text(settled ? 'La xisaab-celiyey' : 'Sugaya',
+                                style: TextStyle(fontSize: 10, color: settled ? green : Colors.orange)),
+                            ],
+                          ),
+                        );
+                      }),
+                    if (snapshot.connectionState == ConnectionState.waiting) const LinearProgressIndicator(),
+                  ],
+                ),
+              ),
+            );
+          },
         );
       },
     );
