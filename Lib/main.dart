@@ -1193,8 +1193,7 @@ class DriverHomeScreen extends StatefulWidget {
   State<DriverHomeScreen> createState() => _DriverHomeScreenState();
 }
 
-class _DriverHomeScreenState extends State<DriverHomeScreen>
-    with WidgetsBindingObserver {
+class _DriverHomeScreenState extends State<DriverHomeScreen> {
   bool online = false;
   bool loading = false;
   StreamSubscription<Position>? positionSubscription;
@@ -1205,16 +1204,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Nooca koowaad: marka app-ku gadaal galo, darawalka OFFLINE ayuu noqonayaa.
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached) {
-      goOffline();
-    }
   }
 
   Future<bool> checkLocationPermission() async {
@@ -1247,7 +1236,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
   }
 
   Future<void> goOnline() async {
-    if (loading) return;
+    if (loading || online) return;
 
     setState(() => loading = true);
     String stage = 'hubinta oggolaanshaha';
@@ -1257,7 +1246,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
           .collection('drivers')
           .doc(widget.driverId)
           .get()
-          .timeout(const Duration(seconds: 12));
+          .timeout(const Duration(seconds: 10));
 
       if (!driverProfile.exists ||
           driverProfile.data()?['status']?.toString() != 'approved') {
@@ -1271,32 +1260,21 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
       final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 15),
+          timeLimit: Duration(seconds: 12),
         ),
-      ).timeout(const Duration(seconds: 18));
+      ).timeout(const Duration(seconds: 14));
 
-      stage = 'diyaarinta GPS-ka';
-      // onDisconnect is a cleanup safeguard only. A temporary RTDB
-      // acknowledgement timeout must not prevent an approved driver
-      // from going online when a valid GPS position is already available.
-      try {
-        await locationRef.onDisconnect().remove()
-            .timeout(const Duration(seconds: 8));
-      } catch (_) {
-        // Continue; location publishing below remains the required step.
-      }
-
-      stage = 'dirista goobtaada';
+      stage = 'dirista goobta Firebase';
       await locationRef.set({
         'latitude': position.latitude,
         'longitude': position.longitude,
         'updatedAt': ServerValue.timestamp,
-      }).timeout(const Duration(seconds: 15));
+      }).timeout(const Duration(seconds: 8));
 
       stage = 'cusboonaysiinta xaaladda darawalka';
       await db.collection('drivers').doc(widget.driverId).update({
         'online': true,
-      }).timeout(const Duration(seconds: 15));
+      }).timeout(const Duration(seconds: 8));
 
       await positionSubscription?.cancel();
       positionSubscription = Geolocator.getPositionStream(
@@ -1305,52 +1283,56 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
           distanceFilter: 5,
         ),
       ).listen((position) async {
-        if (!online && !loading) return;
+        if (!online || loading) return;
         try {
           await locationRef.update({
             'latitude': position.latitude,
             'longitude': position.longitude,
             'updatedAt': ServerValue.timestamp,
-          }).timeout(const Duration(seconds: 10));
+          }).timeout(const Duration(seconds: 8));
         } catch (_) {}
       });
 
       if (mounted) setState(() => online = true);
       showMessage('Waxaad hadda tahay ONLINE.');
     } catch (e) {
-      // Ka saar goobta la qoray haddii hawsha kale fashilanto.
+      // Nadiifin gaaban; fashilkeedu ma xannibayo shaashadda.
       try {
-        await locationRef.remove().timeout(const Duration(seconds: 8));
+        await locationRef.remove().timeout(const Duration(seconds: 2));
       } catch (_) {}
       try {
         await db.collection('drivers').doc(widget.driverId).update({
           'online': false,
-        }).timeout(const Duration(seconds: 8));
+        }).timeout(const Duration(seconds: 2));
       } catch (_) {}
-
-      showMessage('ONLINE wuu fashilmay intii lagu jiray $stage: $e');
+      showMessage('ONLINE wuu fashilmay ($stage). Hubi internet-ka, GPS-ka iyo oggolaanshaha Location. Faahfaahin: $e');
     } finally {
       if (mounted) setState(() => loading = false);
     }
   }
-
   Future<void> goOffline() async {
-    await positionSubscription?.cancel();
+    if (mounted) {
+      setState(() {
+        online = false;
+        loading = false;
+      });
+    }
+    await positionSubscription?.cancel().timeout(const Duration(seconds: 2));
     positionSubscription = null;
-
     try {
-      await locationRef.remove();
+      await locationRef.remove().timeout(const Duration(seconds: 3));
+    } catch (_) {}
+    try {
       await db.collection('drivers').doc(widget.driverId).update({
         'online': false,
-      });
+      }).timeout(const Duration(seconds: 3));
     } catch (_) {}
-
-    if (mounted) setState(() => online = false);
   }
 
   Future<void> logout() async {
-    await goOffline();
-    await auth.signOut();
+    // Cleanup is bounded; it must never prevent the account from signing out.
+    await goOffline().timeout(const Duration(seconds: 5), onTimeout: () {});
+    await auth.signOut().timeout(const Duration(seconds: 5));
     if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
@@ -1358,10 +1340,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
       (_) => false,
     );
   }
-
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     positionSubscription?.cancel();
     super.dispose();
   }
@@ -1376,7 +1356,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
             tooltip: 'Exit iyo Logout',
             onSelected: (value) async {
               if (value == 'customer') {
-                await goOffline();
+                // U gudub dashboard-ka rakaabka isla markiiba; nadiifinta GPS-ku
+                // waa hawl gooni ah oo timeout leh, mana xannibayso navigation-ka.
+                goOffline();
                 if (!mounted) return;
                 Navigator.pushAndRemoveUntil(
                   context,
@@ -1544,49 +1526,51 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
                   ),
                 ),
                 const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  height: 58,
-                  child: ElevatedButton.icon(
-                    onPressed: loading
-                        ? null
-                        : online
-                            ? goOffline
-                            : goOnline,
-                    icon: loading
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: Colors.white,
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(0.28),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              loading ? 'GOOBTA WAA LA HUBINAYAA...' : (online ? 'GPS-KA WAA SHIDAN YAHAY' : 'GPS-KA WAA DAMSAN YAHAY'),
+                              style: TextStyle(
+                                color: online ? green : Colors.orange,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
                             ),
-                          )
-                        : Icon(
-                            online
-                                ? Icons.pause_circle_filled_rounded
-                                : Icons.play_circle_fill_rounded,
-                          ),
-                    label: Text(
-                      loading
-                          ? 'FADLAN SUG...'
-                          : online
-                              ? 'OFFLINE NOQO'
-                              : 'ONLINE NOQO',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 17,
+                            const SizedBox(height: 3),
+                            Text(
+                              online ? 'Darawallada kale way ku arki karaan' : 'Taabo badhanka si aad ONLINE u noqoto',
+                              style: const TextStyle(color: Colors.white70, fontSize: 11),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: online ? Colors.red.shade700 : green,
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor: Colors.white24,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                      Switch(
+                        value: online,
+                        onChanged: loading
+                            ? null
+                            : (value) {
+                                if (value) {
+                                  goOnline();
+                                } else {
+                                  goOffline();
+                                }
+                              },
+                        activeColor: green,
+                        activeTrackColor: green.withOpacity(0.45),
+                        inactiveThumbColor: Colors.white,
+                        inactiveTrackColor: Colors.white30,
                       ),
-                      elevation: 2,
-                    ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 18),
