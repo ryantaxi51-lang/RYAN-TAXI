@@ -4,11 +4,8 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function isAdmin() { return signedIn() && request.auth.uid == "hXMwa0PlTSZ5Bea29qacQHRBdMc2"; }
     match /drivers/{uid} {
-      allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.uid == uid
-        && request.resource.data.status == 'pending'
-        && request.resource.data.online == false
-        && request.resource.data.keys().hasOnly(['uid','name','phone','vehicle','plate','status','online','createdAt']);
+      // Driver accounts and profiles are created only by the trusted Cloud Function/Admin SDK.
+      allow create: if isAdmin();
       allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
       allow update: if isAdmin() || (signedIn() && request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['online'])
