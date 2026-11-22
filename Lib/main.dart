@@ -1284,11 +1284,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
           ),
         ],
       ),
-      body: Center(
-        child: Padding(
+      body: SafeArea(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(25),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Icon(
                 Icons.local_taxi,
@@ -1343,6 +1343,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
                         ),
                 ),
               ),
+              const SizedBox(height: 18),
+              DriverDailySummary(driverId: widget.driverId),
               const SizedBox(height: 15),
               DriverTripInbox(driverId: widget.driverId),
               const SizedBox(height: 10),
@@ -1357,6 +1359,118 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
           ),
         ),
       ),
+    );
+  }
+}
+
+// DRIVER DAILY EARNINGS SUMMARY
+class DriverDailySummary extends StatelessWidget {
+  final String driverId;
+  const DriverDailySummary({super.key, required this.driverId});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: db.collection('trips')
+          .where('driverId', isEqualTo: driverId)
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Card(
+            color: card,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Text('Dakhliga maanta lama akhrin karo: ${snapshot.error}'),
+            ),
+          );
+        }
+
+        final now = DateTime.now();
+        final todayStart = DateTime(now.year, now.month, now.day);
+        final todayEnd = todayStart.add(const Duration(days: 1));
+        final completedToday = (snapshot.data?.docs ?? []).where((doc) {
+          final data = doc.data();
+          final endedAt = data['endedAt'];
+          if (data['status'] != 'completed' || endedAt is! Timestamp) {
+            return false;
+          }
+          final completedAt = endedAt.toDate().toLocal();
+          return !completedAt.isBefore(todayStart) &&
+              completedAt.isBefore(todayEnd);
+        }).toList();
+
+        final totalFare = completedToday.fold<double>(
+          0,
+          (sum, doc) =>
+              sum + ((doc.data()['fareSLSH'] as num?)?.toDouble() ?? 0),
+        );
+
+        return Card(
+          color: card,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'DAKHLIGA MAANTA',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                    color: green,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        children: [
+                          const Icon(Icons.account_balance_wallet,
+                              color: green, size: 28),
+                          const SizedBox(height: 6),
+                          Text(
+                            money(totalFare),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const Text('Lacagta maanta'),
+                        ],
+                      ),
+                    ),
+                    Container(width: 1, height: 62, color: Colors.white24),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          const Icon(Icons.local_taxi,
+                              color: green, size: 28),
+                          const SizedBox(height: 6),
+                          Text(
+                            '${completedToday.length}',
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const Text('Safarrada maanta'),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (snapshot.connectionState == ConnectionState.waiting)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 10),
+                    child: LinearProgressIndicator(),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
