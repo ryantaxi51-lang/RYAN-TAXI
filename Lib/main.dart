@@ -1022,10 +1022,35 @@ class PassengerTripStatus extends StatelessWidget {
                       label: const Text('WAC DARAWALKA'),
                     ),
                 ],
+                if (status == 'ongoing') ...[
+                  const Divider(),
+                  Text('Sugitaan: ${trip['waitingStatus'] == 'active' ? 'WAA SOCDAA' : trip['waitingStatus'] == 'requested' ? 'CODSIGAAGA WAA LA DIRAY' : 'MA JIRO'}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontWeight: FontWeight.bold, color: green)),
+                  if (trip['waitingStatus'] == 'active')
+                    Text('Lacagta sugitaanka ee la ururiyey: ${money((trip['waitingFareSLSH'] as num?) ?? 0)}'),
+                  if (trip['waitingStatus'] != 'active' && trip['waitingStatus'] != 'requested')
+                    ElevatedButton.icon(
+                      onPressed: () async {
+                        try {
+                          await db.collection('trips').doc(docs.first.id).update({
+                            'waitingStatus': 'requested',
+                            'waitingRequestedAt': FieldValue.serverTimestamp(),
+                          });
+                        } catch (e) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Codsiga sugitaanka lama dirin: $e')));
+                        }
+                      },
+                      icon: const Icon(Icons.hourglass_top),
+                      label: const Text('CODSO SUGITAAN'),
+                    ),
+                ],
                 if (status == 'completed') ...[
                   const Divider(),
                   Text('Masaafada: ${(((trip['distanceMeters'] as num?)?.toDouble() ?? 0) / 1000).toStringAsFixed(2)} KM'),
-                  Text('Lacagta safarka: ${money((trip['fareSLSH'] as num?) ?? 0)}'),
+                  Text('Lacagta sugitaanka: ${money((trip['waitingFareSLSH'] as num?) ?? 0)}'),
+                  Text('Lacagta guud: ${money((trip['fareSLSH'] as num?) ?? 0)}'),
                   Text('Dhibcaha safarkan: ${((trip['pointsEarned'] as num?) ?? 0).toStringAsFixed(2)}'),
                 ],
                 const SizedBox(height: 6),
@@ -1917,6 +1942,74 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
     });
   }
 
+  Future<void> startWaiting(String tripId) async {
+    if (actionLoading) return;
+    setState(() => actionLoading = true);
+    try {
+      await db.collection('trips').doc(tripId).update({
+        'waitingStatus': 'active',
+        'waitStartedAt': FieldValue.serverTimestamp(),
+        'waitingFareSLSH': 0,
+      });
+      showMessage('Sugitaanku wuu bilaabmay. Safarka ha dhamaystirin ilaa aad joojiso sugitaanka.');
+    } catch (e) {
+      showMessage('Sugitaanka lama bilaabi karin: $e');
+    } finally {
+      if (mounted) setState(() => actionLoading = false);
+    }
+  }
+
+  Future<void> rejectWaiting(String tripId) async {
+    if (actionLoading) return;
+    setState(() => actionLoading = true);
+    try {
+      await db.collection('trips').doc(tripId).update({
+        'waitingStatus': 'rejected',
+        'waitingRespondedAt': FieldValue.serverTimestamp(),
+      });
+      showMessage('Codsiga sugitaanka waa la diiday.');
+    } catch (e) {
+      showMessage('Codsiga lama diidi karin: $e');
+    } finally {
+      if (mounted) setState(() => actionLoading = false);
+    }
+  }
+
+  Future<void> stopWaiting(String tripId) async {
+    if (actionLoading) return;
+    setState(() => actionLoading = true);
+    try {
+      final ref = db.collection('trips').doc(tripId);
+      final snap = await ref.get();
+      final data = snap.data();
+      final started = data?['waitStartedAt'];
+      if (!snap.exists || data == null || data['status'] != 'ongoing' ||
+          data['driverId'] != widget.driverId ||
+          data['waitingStatus'] != 'active' || started is! Timestamp) {
+        throw Exception('Xogta sugitaanka lama xaqiijin karo.');
+      }
+      final elapsed = DateTime.now().difference(started.toDate()).inSeconds;
+      final seconds = elapsed < 0 ? 0 : elapsed;
+      final settings = await db.collection('settings').doc('app').get();
+      final perMinute = (settings.data()?['waitingPerMinute'] as num?)?.toDouble() ?? 500;
+      final minutes = (seconds / 60).ceil();
+      final amount = minutes * perMinute;
+      await ref.update({
+        'waitingStatus': 'stopped',
+        'waitEndedAt': FieldValue.serverTimestamp(),
+        'waitingSeconds': seconds,
+        'waitingMinutes': minutes,
+        'waitingRatePerMinute': perMinute,
+        'waitingFareSLSH': double.parse(amount.toStringAsFixed(2)),
+      });
+      showMessage('Sugitaanku wuu dhammaaday. Lacagta sugitaanka: ${money(amount)}');
+    } catch (e) {
+      showMessage('Sugitaanka lama joojin karin: $e');
+    } finally {
+      if (mounted) setState(() => actionLoading = false);
+    }
+  }
+
   Future<void> endTrip(String tripId) async {
     if (actionLoading) return;
     setState(() => actionLoading = true);
@@ -1943,12 +2036,17 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
         }
       }
 
+      if (data['waitingStatus'] == 'active' || data['waitingStatus'] == 'requested') {
+        throw Exception('Sugitaanku wali ma dhammaan. Marka hore jooji sugitaanka ama go’aami codsiga.');
+      }
       final settings = await db.collection('settings').doc('app').get();
       final settingsData = settings.data() ?? {};
       final rate = (settingsData['farePerKm'] as num?)?.toDouble() ?? farePerKm;
       final pointsRate = (settingsData['pointsPerKm'] as num?)?.toDouble() ?? 1.76;
       final distanceKm = distanceMeters / 1000;
-      final fare = distanceKm * rate;
+      final distanceFare = distanceKm * rate;
+      final waitingFare = (data['waitingFareSLSH'] as num?)?.toDouble() ?? 0;
+      final fare = distanceFare + waitingFare;
       final points = distanceKm * pointsRate;
 
       await ref.update({
@@ -1958,6 +2056,8 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
         'finalLatitude': position.latitude,
         'finalLongitude': position.longitude,
         'farePerKm': rate,
+        'distanceFareSLSH': double.parse(distanceFare.toStringAsFixed(2)),
+        'waitingFareSLSH': double.parse(waitingFare.toStringAsFixed(2)),
         'fareSLSH': double.parse(fare.toStringAsFixed(2)),
         'pointsEarned': double.parse(points.toStringAsFixed(2)),
       });
@@ -2062,9 +2162,30 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                           label: const Text('WAC RAKAABKA'),
                         ),
                       Text('Masaafada la cabbiray: ${(((activeTrip.data()['distanceMeters'] as num?)?.toDouble() ?? 0) / 1000).toStringAsFixed(2)} KM'),
+                      Text('Sugitaan: ${activeTrip.data()['waitingStatus'] == 'active' ? 'WAA SOCDAA' : activeTrip.data()['waitingStatus'] == 'requested' ? 'CODSI CUSUB' : 'MA JIRO'}'),
+                      if (activeTrip.data()['waitingStatus'] == 'requested')
+                        Row(children: [
+                          Expanded(child: ElevatedButton(
+                            onPressed: actionLoading ? null : () => startWaiting(activeTrip.id),
+                            style: ElevatedButton.styleFrom(backgroundColor: green),
+                            child: const Text('AQBAL SUGITAAN'))),
+                          const SizedBox(width: 8),
+                          Expanded(child: OutlinedButton(
+                            onPressed: actionLoading ? null : () => rejectWaiting(activeTrip.id),
+                            child: const Text('DIID'))),
+                        ]),
+                      if (activeTrip.data()['waitingStatus'] == 'active')
+                        ElevatedButton(
+                          onPressed: actionLoading ? null : () => stopWaiting(activeTrip.id),
+                          style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
+                          child: const Text('JOOJI SUGITAAN'),
+                        ),
+                      if (activeTrip.data()['waitingStatus'] == 'active')
+                        Text('Lacagta sugitaanka: ${money((activeTrip.data()['waitingFareSLSH'] as num?) ?? 0)}'),
                       const SizedBox(height: 10),
                       ElevatedButton(
-                        onPressed: actionLoading ? null : () => endTrip(activeTrip.id),
+                        onPressed: actionLoading || activeTrip.data()['waitingStatus'] == 'active' || activeTrip.data()['waitingStatus'] == 'requested'
+                            ? null : () => endTrip(activeTrip.id),
                         style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
                         child: actionLoading
                             ? const CircularProgressIndicator()
