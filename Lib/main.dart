@@ -900,6 +900,85 @@ Widget _vehicleChoice({
   );
 }
 
+Future<void> sendPassengerSos(
+  BuildContext context,
+  Map<String, dynamic> trip,
+  String tripId,
+) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      backgroundColor: card,
+      title: const Text('GARGAAR DEGDEG AH'),
+      content: const Text(
+        'Ma hubtaa inaad SOS u dirayso maamulka RYAN TAXI? '
+        'Goobtaada GPS ayaa lala wadaagayaa maamulka.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('JOOJI'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: const Text('DIR SOS'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true) return;
+
+  try {
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      throw Exception('Daar GPS-ka telefoonka si SOS loo diro.');
+    }
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      throw Exception('Oggolaanshaha GPS-ka lama helin.');
+    }
+    final position = await Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+      ),
+    );
+    final uid = auth.currentUser?.uid;
+    if (uid == null) throw Exception('Fadlan dib u gal app-ka.');
+
+    await db.collection('safetyAlerts').add({
+      'passengerUid': uid,
+      'passengerPhone': trip['passengerPhone']?.toString() ?? '',
+      'tripId': tripId,
+      'driverId': trip['driverId']?.toString() ?? '',
+      'driverName': trip['driverName']?.toString() ?? '',
+      'latitude': position.latitude,
+      'longitude': position.longitude,
+      'status': 'open',
+      'type': 'sos',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('SOS waa la diray. Maamulka ayaa helay goobtaada.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('SOS lama diri karin: $e')),
+      );
+    }
+  }
+}
+
 class PassengerTripStatus extends StatelessWidget {
   final String passengerId;
   const PassengerTripStatus({super.key, required this.passengerId});
@@ -1021,6 +1100,26 @@ class PassengerTripStatus extends StatelessWidget {
                       icon: const Icon(Icons.call),
                       label: const Text('WAC DARAWALKA'),
                     ),
+                ],
+                if (status == 'accepted' || status == 'ongoing') ...[
+                  const SizedBox(height: 8),
+                  ElevatedButton.icon(
+                    onPressed: () => sendPassengerSos(
+                      context,
+                      trip,
+                      docs.first.id,
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.red.shade800,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                    ),
+                    icon: const Icon(Icons.sos),
+                    label: const Text(
+                      'SOS - GARGAAR DEGDEG AH',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
                 ],
                 if (status == 'ongoing') ...[
                   const Divider(),
@@ -3359,6 +3458,9 @@ class AdminDashboard extends StatelessWidget {
                       const SectionTitle('KHARIIDADDA DARAWALLADA'),
                       const AdminLiveMap(),
                       const SizedBox(height: 22),
+                      const SectionTitle('GARGAARKA DEGDEGGA AH (SOS)'),
+                      const SafetyAlertsPanel(),
+                      const SizedBox(height: 22),
                       const SectionTitle('KOMISHANKA DARAWALLADA'),
                       const CommissionAdminPanel(),
                       const SizedBox(height: 22),
@@ -3461,6 +3563,131 @@ class AdminDashboard extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+class SafetyAlertsPanel extends StatelessWidget {
+  const SafetyAlertsPanel({super.key});
+
+  Future<void> resolveAlert(
+    BuildContext context,
+    String alertId,
+  ) async {
+    try {
+      await db.collection('safetyAlerts').doc(alertId).update({
+        'status': 'resolved',
+        'resolvedAt': FieldValue.serverTimestamp(),
+        'resolvedBy': auth.currentUser?.uid,
+      });
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Digniinta SOS waa la xalliyey.')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Xaaladda SOS lama beddelin: $e')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: db.collection('safetyAlerts').snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Text('SOS lama akhrin karo: ${snapshot.error}');
+        }
+        final alerts = [...(snapshot.data?.docs ?? [])];
+        alerts.sort((a, b) {
+          final at = a.data()['createdAt'];
+          final bt = b.data()['createdAt'];
+          final am = at is Timestamp ? at.millisecondsSinceEpoch : 0;
+          final bm = bt is Timestamp ? bt.millisecondsSinceEpoch : 0;
+          return bm.compareTo(am);
+        });
+        if (alerts.isEmpty) {
+          return const EmptyText('Weli digniin SOS ah lama helin.');
+        }
+        return Column(
+          children: alerts.map((doc) {
+            final data = doc.data();
+            final status = data['status']?.toString() ?? 'open';
+            final phone = data['passengerPhone']?.toString() ?? '';
+            final lat = data['latitude'];
+            final lng = data['longitude'];
+            return Card(
+              color: const Color(0xFF321B20),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(
+                  color: status == 'open' ? Colors.red : Colors.white12,
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.sos, color: Colors.red, size: 25),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'SOS • ${phone.isEmpty ? 'Telefoon lama hayo' : phone}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          status == 'open' ? 'FURAN' : 'LA XALLIYEY',
+                          style: TextStyle(
+                            color: status == 'open' ? Colors.red : green,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text('Darawal: ${data['driverName'] ?? '—'}'),
+                    Text('Trip ID: ${data['tripId'] ?? '—'}'),
+                    if (lat is num && lng is num)
+                      Text('GPS: ${lat.toStringAsFixed(6)}, ${lng.toStringAsFixed(6)}'),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        if (phone.isNotEmpty)
+                          OutlinedButton.icon(
+                            onPressed: () => callPhone(phone),
+                            icon: const Icon(Icons.call),
+                            label: const Text('WAC RAKAABKA'),
+                          ),
+                        if (status == 'open')
+                          ElevatedButton.icon(
+                            onPressed: () => resolveAlert(context, doc.id),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: green,
+                            ),
+                            icon: const Icon(Icons.check),
+                            label: const Text('XALLI DIGNIINTA'),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }).toList(),
+        );
+      },
     );
   }
 }
