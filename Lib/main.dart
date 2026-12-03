@@ -158,7 +158,7 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 }
 
-// PHONE + PASSWORD LOGIN (NO SMS / NO OTP)
+// PASSENGER ACCESS: NAME + PHONE ONLY (NO PASSWORD / NO SMS OTP)
 class PhoneLoginScreen extends StatefulWidget {
   const PhoneLoginScreen({super.key});
 
@@ -169,11 +169,7 @@ class PhoneLoginScreen extends StatefulWidget {
 class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
   final phoneController = TextEditingController();
   final nameController = TextEditingController();
-  final passwordController = TextEditingController();
-
   bool loading = false;
-  bool isRegistering = false;
-  bool hidePassword = true;
 
   void message(String text) {
     if (!mounted) return;
@@ -190,57 +186,41 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     return '+252$digits';
   }
 
-  String passengerAuthEmail(String phone) {
-    final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
-    return 'passenger$digits@ryantaxi.app';
-  }
-
-  Future<void> authenticatePassenger() async {
+  Future<void> continueAsPassenger() async {
     final phone = normalizedPassengerPhone();
     final name = nameController.text.trim();
-    final password = passwordController.text;
 
-    if (phone == null) {
-      message('Fadlan geli telefoon sax ah oo Somaliland ah.');
-      return;
-    }
-    if (isRegistering && name.length < 2) {
+    if (name.length < 2) {
       message('Fadlan geli magacaaga.');
       return;
     }
-    if (password.length < 6) {
-      message('Password-ku waa inuu ugu yaraan 6 xaraf noqdaa.');
+    if (phone == null) {
+      message('Fadlan geli telefoon sax ah.');
       return;
     }
 
     setState(() => loading = true);
     try {
-      final email = passengerAuthEmail(phone);
-      UserCredential credential;
-
-      if (isRegistering) {
-        credential = await auth.createUserWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
-      } else {
-        credential = await auth.signInWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
+      // Keep an existing Firebase session; otherwise create a password-free
+      // anonymous session so Firestore rules can still bind data to a UID.
+      User? user = auth.currentUser;
+      if (user == null) {
+        final credential = await auth.signInAnonymously();
+        user = credential.user;
       }
+      if (user == null) throw Exception('Akoonka rakaabka lama samayn karin.');
 
-      final user = credential.user;
-      if (user == null) throw Exception('Akoonka lama helin.');
+      final passengerRef = db.collection('passengers').doc(user.uid);
+      final existing = await passengerRef.get();
 
-      await db.collection('passengers').doc(user.uid).set({
+      await passengerRef.set({
         'uid': user.uid,
+        'name': name,
         'phone': phone,
-        if (isRegistering) 'name': name,
-        'authMethod': 'phone_password',
+        'authMethod': 'anonymous_phone_name',
         'phoneVerified': false,
         'updatedAt': FieldValue.serverTimestamp(),
-        if (isRegistering) 'createdAt': FieldValue.serverTimestamp(),
+        if (!existing.exists) 'createdAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
 
       if (!mounted) return;
@@ -251,14 +231,8 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
       );
     } on FirebaseAuthException catch (e) {
       var text = e.message ?? 'Gelitaanku wuu fashilmay.';
-      if (e.code == 'email-already-in-use') {
-        text = 'Telefoonkan akoon ayuu leeyahay. Dooro GAL oo isticmaal password-kii.';
-      } else if (e.code == 'user-not-found' || e.code == 'invalid-credential') {
-        text = 'Akoon lama helin ama password-ku waa khaldan yahay. Hubi xogta ama dooro IS DIIWAANGELI.';
-      } else if (e.code == 'weak-password') {
-        text = 'Password-ku waa daciif. Isticmaal ugu yaraan 6 xaraf.';
-      } else if (e.code == 'operation-not-allowed') {
-        text = 'Firebase Email/Password wali lama hawlgelin. Admin-ku waa inuu ka shido Firebase Authentication.';
+      if (e.code == 'operation-not-allowed') {
+        text = 'Firebase Anonymous Sign-in wali lama hawlgelin. Admin-ku waa inuu ka shido Firebase Authentication.';
       }
       message(text);
     } catch (e) {
@@ -272,7 +246,6 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
   void dispose() {
     phoneController.dispose();
     nameController.dispose();
-    passwordController.dispose();
     super.dispose();
   }
 
@@ -285,46 +258,35 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
             padding: const EdgeInsets.all(25),
             child: Column(
               children: [
-                const SizedBox(height: 30),
+                const SizedBox(height: 35),
                 const Icon(Icons.local_taxi, size: 90, color: green),
-                const SizedBox(height: 18),
+                const SizedBox(height: 20),
                 const Text(
                   'RYAN TAXI',
                   style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
                 ),
-                const SizedBox(height: 8),
-                const Text('Ku gal telefoonkaaga iyo password-kaaga'),
-                const SizedBox(height: 24),
-                SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment<bool>(value: false, label: Text('GAL')),
-                    ButtonSegment<bool>(value: true, label: Text('IS DIIWAANGELI')),
-                  ],
-                  selected: {isRegistering},
-                  onSelectionChanged: loading
-                      ? null
-                      : (selection) => setState(() {
-                            isRegistering = selection.first;
-                          }),
+                const SizedBox(height: 10),
+                const Text(
+                  'Geli magacaaga iyo lambarka telefoonka si aad u sii wadato.',
+                  textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 20),
-                if (isRegistering) ...[
-                  TextField(
-                    controller: nameController,
-                    textCapitalization: TextCapitalization.words,
-                    textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(
-                      labelText: 'Magacaaga',
-                      prefixIcon: Icon(Icons.person_outline),
-                      border: OutlineInputBorder(),
-                    ),
+                const SizedBox(height: 28),
+                TextField(
+                  controller: nameController,
+                  textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'Magacaaga',
+                    prefixIcon: Icon(Icons.person_outline),
+                    border: OutlineInputBorder(),
                   ),
-                  const SizedBox(height: 15),
-                ],
+                ),
+                const SizedBox(height: 16),
                 TextField(
                   controller: phoneController,
                   keyboardType: TextInputType.phone,
-                  textInputAction: TextInputAction.next,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => loading ? null : continueAsPassenger(),
                   decoration: const InputDecoration(
                     prefixText: '+252 ',
                     labelText: 'Lambarka telefoonka',
@@ -332,37 +294,21 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                     border: OutlineInputBorder(),
                   ),
                 ),
-                const SizedBox(height: 15),
-                TextField(
-                  controller: passwordController,
-                  obscureText: hidePassword,
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => loading ? null : authenticatePassenger(),
-                  decoration: InputDecoration(
-                    labelText: 'Password',
-                    prefixIcon: const Icon(Icons.lock_outline),
-                    border: const OutlineInputBorder(),
-                    suffixIcon: IconButton(
-                      onPressed: () => setState(() => hidePassword = !hidePassword),
-                      icon: Icon(hidePassword ? Icons.visibility : Icons.visibility_off),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 22),
                 SizedBox(
                   width: double.infinity,
                   height: 55,
                   child: ElevatedButton(
-                    onPressed: loading ? null : authenticatePassenger,
+                    onPressed: loading ? null : continueAsPassenger,
                     style: ElevatedButton.styleFrom(backgroundColor: green),
                     child: loading
                         ? const CircularProgressIndicator()
-                        : Text(isRegistering ? 'SAMEE AKOON' : 'GAL'),
+                        : const Text('SII WAD'),
                   ),
                 ),
                 const SizedBox(height: 12),
                 const Text(
-                  'SMS ama OTP looma baahna. Lambarka telefoonka laguma xaqiijinayo SMS.',
+                  'Password, SMS iyo OTP midna looma baahna.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12, color: Colors.white70),
                 ),
