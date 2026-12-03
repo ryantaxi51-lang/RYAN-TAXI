@@ -159,6 +159,19 @@ service cloud.firestore {
             (
               resource.data.status == 'ongoing'
               && request.resource.data.status == 'ongoing'
+              && resource.data.get('waitingStatus', 'none') == 'active'
+              && request.resource.data.distanceMeters == resource.data.distanceMeters
+              && request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['lastLatitude', 'lastLongitude', 'distanceUpdatedAt'])
+              && request.resource.data.distanceUpdatedAt == request.time
+              && request.resource.data.lastLatitude is number
+              && request.resource.data.lastLongitude is number
+            )
+            ||
+            (
+              resource.data.status == 'ongoing'
+              && request.resource.data.status == 'ongoing'
+              && resource.data.get('waitingStatus', 'none') != 'active'
               && request.resource.data.diff(resource.data).affectedKeys()
                   .hasOnly([
                     'distanceMeters', 'lastLatitude', 'lastLongitude',
@@ -172,10 +185,12 @@ service cloud.firestore {
             (
               resource.data.status == 'ongoing'
               && request.resource.data.status == 'completed'
+              && resource.data.get('waitingStatus', 'none') in ['none', 'stopped', 'rejected']
               && request.resource.data.diff(resource.data).affectedKeys()
                   .hasOnly([
                     'status', 'endedAt', 'distanceMeters', 'finalLatitude',
-                    'finalLongitude', 'farePerKm', 'fareSLSH', 'pointsEarned'
+                    'finalLongitude', 'farePerKm', 'distanceFareSLSH',
+                    'fareSLSH', 'pointsEarned'
                   ])
               && request.resource.data.endedAt == request.time
               && request.resource.data.distanceMeters is number
