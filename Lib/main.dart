@@ -369,6 +369,90 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   bool locating = false;
   bool searching = false;
   String? nearestDriverId;
+  String selectedVehicle = 'taxi';
+  DateTime? scheduledPickupAt;
+
+  Future<void> choosePickupTime() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: card,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Waqtiga qaadista', style: TextStyle(
+                fontSize: 18, fontWeight: FontWeight.bold,
+              )),
+            ),
+            ListTile(
+              leading: const Icon(Icons.flash_on, color: green),
+              title: const Text('Hadda'),
+              subtitle: const Text('Taxi-ga hadda dalbo'),
+              onTap: () => Navigator.pop(sheetContext, 'now'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.schedule, color: green),
+              title: const Text('Waqti kale'),
+              subtitle: const Text('Dooro maalin iyo saacad (30 maalmood gudahood)'),
+              onTap: () => Navigator.pop(sheetContext, 'later'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (!mounted || choice == null) return;
+    if (choice == 'now') {
+      setState(() => scheduledPickupAt = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Waxaad dooratay in hadda laguu dalbo.')),
+      );
+      return;
+    }
+
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: scheduledPickupAt ?? now,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 30)),
+      helpText: 'Dooro maalinta qaadista',
+      cancelText: 'JOOJI',
+      confirmText: 'SII WAD',
+    );
+    if (!mounted || date == null) return;
+
+    final time = await showTimePicker(
+      context: context,
+      initialTime: scheduledPickupAt != null
+          ? TimeOfDay.fromDateTime(scheduledPickupAt!)
+          : TimeOfDay.fromDateTime(now),
+      helpText: 'Dooro saacadda qaadista',
+      cancelText: 'JOOJI',
+      confirmText: 'XAQIIJI',
+    );
+    if (!mounted || time == null) return;
+
+    final selected = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    if (selected.isBefore(now)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Waqtiga aad dooratay wuu dhaafay.')),
+      );
+      return;
+    }
+    if (selected.isAfter(now.add(const Duration(days: 30)))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Waxaad dooran kartaa ugu badnaan 30 maalmood.')),
+      );
+      return;
+    }
+    setState(() => scheduledPickupAt = selected);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Waqtiga qaadista: ${selected.day}/${selected.month}/${selected.year} - ${TimeOfDay.fromDateTime(selected).format(context)}')),
+    );
+  }
 
   @override
   void initState() {
@@ -534,6 +618,10 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
         'driverId': nearestId,
         'driverName': driverName,
         'driverPhone': driverPhone,
+        'vehicleType': selectedVehicle,
+        'pickupScheduledAt': scheduledPickupAt == null
+            ? null
+            : Timestamp.fromDate(scheduledPickupAt!),
         'pickupLatitude': passengerLocation!.latitude,
         'pickupLongitude': passengerLocation!.longitude,
         'status': 'requested',
@@ -701,6 +789,48 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                   ),
                 ),
               ),
+              // Doorashada labada nooc ee gaadiidka.
+              Positioned(
+                left: 14,
+                right: 14,
+                top: screen.height * 0.075,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _vehicleChoice(
+                        title: 'RYAN TAXI',
+                        icon: Icons.local_taxi,
+                        selected: selectedVehicle == 'taxi',
+                        onTap: () => setState(() => selectedVehicle = 'taxi'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _vehicleChoice(
+                        title: 'BAJAAJ',
+                        icon: Icons.electric_rickshaw,
+                        selected: selectedVehicle == 'bajaj',
+                        onTap: () => setState(() => selectedVehicle = 'bajaj'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // Saacadda waa control gaar ah oo ku yaal geeska hoose ee midig.
+              Positioned(
+                right: 12,
+                bottom: screen.height * 0.18,
+                child: Material(
+                  color: green,
+                  shape: const CircleBorder(),
+                  elevation: 5,
+                  child: IconButton(
+                    tooltip: 'Dooro waqtiga qaadista',
+                    onPressed: choosePickupTime,
+                    icon: const Icon(Icons.access_time, color: Colors.white),
+                  ),
+                ),
+              ),
               // Menu iyo ogeysiisyo yaryar oo aan beddelayn sawirka asalka ah.
               Positioned(
                 top: screen.height * 0.012,
@@ -776,7 +906,15 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                                 color: Colors.black,
                               ),
                             )
-                          : const SizedBox.expand(),
+                          : Text(
+                              selectedVehicle == 'taxi' ? 'DALBO TAXI' : 'DALBO BAJAAJ',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w900,
+                                shadows: [Shadow(color: Colors.black87, blurRadius: 5)],
+                              ),
+                            ),
                     ),
                   ),
                 ),
@@ -795,6 +933,38 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     );
   }
 }
+Widget _vehicleChoice({
+  required String title,
+  required IconData icon,
+  required bool selected,
+  required VoidCallback onTap,
+}) {
+  return Material(
+    color: selected ? green : const Color(0xEE263238),
+    borderRadius: BorderRadius.circular(14),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: Colors.white, size: 22),
+            const SizedBox(width: 7),
+            Flexible(
+              child: Text(title, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13,
+                )),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class PassengerTripStatus extends StatelessWidget {
   final String passengerId;
   const PassengerTripStatus({super.key, required this.passengerId});
