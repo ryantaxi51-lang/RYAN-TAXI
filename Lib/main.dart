@@ -708,222 +708,155 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     return Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
-        child: SizedBox.expand(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // Isticmaal sawirka asalka ah ee user-ku bixiyey, wax dib-u-sawirid ah ma jirto.
-              Image.asset(
-                '20261123_153712.png',
-                fit: BoxFit.fill,
-                alignment: Alignment.center,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: FlutterMap(
+                mapController: mapController,
+                options: MapOptions(
+                  initialCenter: passengerLocation ?? hargeisaCenter,
+                  initialZoom: 13,
+                  minZoom: 10,
+                  maxZoom: 18,
+                ),
+                children: [
+                  TileLayer(
+                    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'com.ryantaxi.ryan_taxi',
+                  ),
+                  MarkerLayer(markers: buildMarkers()),
+                  RichAttributionWidget(
+                    attributions: [TextSourceAttribution('© OpenStreetMap contributors')],
+                  ),
+                ],
               ),
-              // GPS map wuxuu fadhiyaa booska madow ee dhexe ee sawirka.
-              Positioned(
-                left: screen.width * 0.025,
-                right: screen.width * 0.025,
-                top: screen.height * 0.145,
-                bottom: screen.height * 0.105,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Stack(
-                    children: [
-                      FlutterMap(
-                        mapController: mapController,
-                        options: MapOptions(
-                          initialCenter: hargeisaCenter,
-                          initialZoom: 13,
-                          minZoom: 10,
-                          maxZoom: 18,
+            ),
+            Positioned(
+              top: 8, left: 16, right: 12,
+              child: Row(children: [
+                const Expanded(child: Text('RYAN TAXI', style: TextStyle(
+                  color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900,
+                  shadows: [Shadow(color: Colors.black, blurRadius: 8)],
+                ))),
+                IconButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (c) => AlertDialog(
+                      backgroundColor: card,
+                      title: const Text('Ogeysiisyada RYAN TAXI'),
+                      content: const SizedBox(width: 320, child: SingleChildScrollView(child: NoticeFeed())),
+                      actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('XIR'))],
+                    ),
+                  ),
+                  icon: const Icon(Icons.notifications_none, color: Colors.white),
+                ),
+                PopupMenuButton<String>(
+                  color: card,
+                  onSelected: (v) {
+                    if (v == 'logout') logout();
+                    if (v == 'location' && !locating) getPassengerLocation();
+                  },
+                  itemBuilder: (c) => const [
+                    PopupMenuItem(value: 'location', child: Text('Cusboonaysii goobta')),
+                    PopupMenuItem(value: 'logout', child: Text('Ka bax')),
+                  ],
+                ),
+              ]),
+            ),
+            Positioned(
+              right: 14, bottom: screen.height * 0.46,
+              child: Material(
+                color: Colors.white, shape: const CircleBorder(),
+                child: IconButton(
+                  onPressed: locating ? null : getPassengerLocation,
+                  icon: locating
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.my_location, color: Color(0xFF263238)),
+                ),
+              ),
+            ),
+            DraggableScrollableSheet(
+              initialChildSize: 0.45,
+              minChildSize: 0.36,
+              maxChildSize: 0.72,
+              snap: true,
+              snapSizes: const [0.45, 0.72],
+              builder: (c, controller) => Container(
+                decoration: const BoxDecoration(
+                  color: Color(0xFF191919),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
+                  boxShadow: [BoxShadow(color: Colors.black54, blurRadius: 14)],
+                ),
+                child: ListView(
+                  controller: controller,
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+                  children: [
+                    Center(child: Container(
+                      width: 42, height: 5,
+                      decoration: BoxDecoration(color: Colors.white70, borderRadius: BorderRadius.circular(10)),
+                    )),
+                    const SizedBox(height: 10),
+                    const Center(child: Text('Dooro gaadhiga aad rabto',
+                      style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700))),
+                    const SizedBox(height: 14),
+                    _vehicleChoice(
+                      title: 'RYAN TAXI', icon: Icons.local_taxi,
+                      selected: selectedVehicle == 'taxi',
+                      onTap: () => setState(() => selectedVehicle = 'taxi'),
+                    ),
+                    const SizedBox(height: 9),
+                    _vehicleChoice(
+                      title: 'BAJAAJ', icon: Icons.electric_rickshaw,
+                      selected: selectedVehicle == 'bajaj',
+                      onTap: () => setState(() => selectedVehicle = 'bajaj'),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(children: [
+                      Expanded(child: SizedBox(
+                        height: 56,
+                        child: ElevatedButton(
+                          onPressed: searching ? null : searchNearestDriver,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: green, foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                          ),
+                          child: searching
+                            ? const SizedBox(width: 24, height: 24,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            : Text(selectedVehicle == 'taxi' ? 'DALBO TAXI' : 'DALBO BAJAAJ',
+                                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
                         ),
-                        children: [
-                          TileLayer(
-                            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                            userAgentPackageName: 'com.ryantaxi.ryan_taxi',
-                          ),
-                          MarkerLayer(markers: buildMarkers()),
-                          RichAttributionWidget(
-                            attributions: [
-                              TextSourceAttribution('© OpenStreetMap contributors'),
-                            ],
-                          ),
-                        ],
+                      )),
+                      const SizedBox(width: 12),
+                      Container(
+                        width: 56, height: 56,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle, border: Border.all(color: Colors.white70, width: 1.5),
+                        ),
+                        child: IconButton(
+                          tooltip: 'Dooro waqtiga qaadista',
+                          onPressed: choosePickupTime,
+                          icon: const Icon(Icons.access_time, color: green, size: 25),
+                        ),
                       ),
-                      Positioned(
-                        right: 10,
-                        bottom: 10,
-                        child: Material(
-                          color: Colors.black87,
-                          shape: const CircleBorder(),
-                          elevation: 4,
-                          child: IconButton(
-                            tooltip: 'Goobtayda GPS',
-                            onPressed: locating ? null : getPassengerLocation,
-                            icon: locating
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                  )
-                                : const Icon(Icons.my_location, color: Colors.white),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        left: 8,
-                        bottom: 8,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: Colors.black87,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-                            child: Text(
-                              'Goobtaada GPS-ka ayaa loo dirayaa darawalka',                              style: const TextStyle(color: Colors.white, fontSize: 11),
-                            ),
-                          ),
-                        ),
+                    ]),
+                    if (scheduledPickupAt != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Waqtiga qaadista: ' + scheduledPickupAt!.toLocal().toString(),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white70, fontSize: 12),
                       ),
                     ],
-                  ),
-                ),
-              ),
-              // Doorashada gaadiidka iyo waqtiga oo hal saf lagu mideeyay.
-              Positioned(
-                left: 14,
-                right: 14,
-                top: screen.height * 0.075,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _vehicleChoice(
-                        title: 'RYAN TAXI',
-                        icon: Icons.local_taxi,
-                        selected: selectedVehicle == 'taxi',
-                        onTap: () => setState(() => selectedVehicle = 'taxi'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _vehicleChoice(
-                        title: 'BAJAAJ',
-                        icon: Icons.electric_rickshaw,
-                        selected: selectedVehicle == 'bajaj',
-                        onTap: () => setState(() => selectedVehicle = 'bajaj'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Material(
-                      color: green,
-                      shape: const CircleBorder(),
-                      elevation: 5,
-                      child: IconButton(
-                        tooltip: 'Dooro waqtiga qaadista',
-                        onPressed: choosePickupTime,
-                        icon: const Icon(Icons.access_time, color: Colors.white),
-                      ),
-                    ),
+                    if (auth.currentUser != null) ...[
+                      const SizedBox(height: 10),
+                      PassengerTripStatus(passengerId: auth.currentUser!.uid),
+                    ],
                   ],
                 ),
               ),
-              // Menu iyo ogeysiisyo yaryar oo aan beddelayn sawirka asalka ah.
-              Positioned(
-                top: screen.height * 0.012,
-                right: 8,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: 'Ogeysiisyada',
-                      onPressed: () {
-                        showDialog<void>(
-                          context: context,
-                          builder: (dialogContext) => AlertDialog(
-                            backgroundColor: card,
-                            title: const Text('Ogeysiisyada RYAN TAXI'),
-                            content: const SizedBox(
-                              width: 320,
-                              child: SingleChildScrollView(child: NoticeFeed()),
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(dialogContext),
-                                child: const Text('XIR'),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.notifications_none, color: Colors.yellow),
-                    ),
-                    PopupMenuButton<String>(
-                      tooltip: 'Menu',
-                      color: card,
-                      onSelected: (value) {
-                        if (value == 'logout') logout();
-                        if (value == 'location' && !locating) getPassengerLocation();
-                      },
-                      itemBuilder: (context) => const [
-                        PopupMenuItem(value: 'location', child: ListTile(
-                          dense: true,
-                          leading: Icon(Icons.my_location),
-                          title: Text('Cusboonaysii goobta'),
-                        )),
-                        PopupMenuItem(value: 'logout', child: ListTile(
-                          dense: true,
-                          leading: Icon(Icons.logout),
-                          title: Text('Ka bax'),
-                        )),
-                      ],
-                      icon: const Icon(Icons.menu, color: Colors.yellow),
-                    ),
-                  ],
-                ),
-              ),
-              // Badhanka sawirka ku jira waxaa dusha ka saaran aag taabasho oo shaqaynaya.
-              Positioned(
-                left: screen.width * 0.05,
-                right: screen.width * 0.05,
-                bottom: screen.height * 0.012,
-                height: screen.height * 0.075,
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(24),
-                    onTap: searching ? null : searchNearestDriver,
-                    child: Center(
-                      child: searching
-                          ? const SizedBox(
-                              width: 26,
-                              height: 26,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 3,
-                                color: Colors.black,
-                              ),
-                            )
-                          : Text(
-                              selectedVehicle == 'taxi' ? 'DALBO TAXI' : 'DALBO BAJAAJ',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w900,
-                                shadows: [Shadow(color: Colors.black87, blurRadius: 5)],
-                              ),
-                            ),
-                    ),
-                  ),
-                ),
-              ),
-              if (auth.currentUser != null)
-                Positioned(
-                  left: 12,
-                  right: 12,
-                  bottom: screen.height * 0.092,
-                  child: PassengerTripStatus(passengerId: auth.currentUser!.uid),
-                ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
