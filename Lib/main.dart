@@ -570,6 +570,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       String? nearestId;
       double shortestDistance = double.infinity;
       for (final entry in onlineDrivers.entries) {
+        if (entry.value['vehicleType']?.toString() != selectedVehicle) continue;
         final lat = (entry.value['latitude'] as num).toDouble();
         final lng = (entry.value['longitude'] as num).toDouble();
         final distance = Geolocator.distanceBetween(
@@ -584,7 +585,11 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
         }
       }
 
-      if (nearestId == null) throw Exception('Darawal lama helin.');
+      if (nearestId == null) {
+        throw Exception(selectedVehicle == 'taxi'
+            ? 'Ma jiro darawal TAXI ah oo ONLINE ah hadda.'
+            : 'Ma jiro darawal BAJAAJ ah oo ONLINE ah hadda.');
+      }
       final passenger = auth.currentUser;
       if (passenger == null) throw Exception('Fadlan marka hore gal.');
 
@@ -605,7 +610,8 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       final driverDoc = await db.collection('drivers').doc(nearestId).get();
       final driverData = driverDoc.data();
       if (!driverDoc.exists || driverData == null ||
-          driverData['status'] != 'approved' || driverData['online'] != true) {
+          driverData['status'] != 'approved' || driverData['online'] != true ||
+          driverData['vehicleType']?.toString() != selectedVehicle) {
         throw Exception('Darawalkii waa offline noqday. Mar kale isku day.');
       }
       final driverName = driverData['name']?.toString() ?? 'Darawal';
@@ -1230,6 +1236,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           driverProfile.data()?['status']?.toString() != 'approved') {
         throw Exception('Akoonka darawalka lama ansixin ama waa la hakiyey. La xiriir maamulka.');
       }
+      final driverVehicleType = driverProfile.data()?['vehicleType']?.toString();
+      if (driverVehicleType != 'taxi' && driverVehicleType != 'bajaj') {
+        throw Exception('Nooca gaariga akoonkaaga laguma darin. Maamulka ha kuu doorto TAXI ama BAJAAJ.');
+      }
 
       stage = 'hubinta GPS-ka';
       if (!await checkLocationPermission()) return;
@@ -1253,6 +1263,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       await locationRef.set({
         'latitude': position.latitude,
         'longitude': position.longitude,
+        'vehicleType': driverVehicleType,
         'updatedAt': ServerValue.timestamp,
       }).timeout(const Duration(seconds: 8));
 
@@ -1273,6 +1284,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           await locationRef.update({
             'latitude': position.latitude,
             'longitude': position.longitude,
+            'vehicleType': driverVehicleType,
             'updatedAt': ServerValue.timestamp,
           }).timeout(const Duration(seconds: 8));
         } catch (_) {}
@@ -2280,6 +2292,7 @@ class _AddDriverFormState extends State<AddDriverForm> {
   final phone = TextEditingController();
   final vehicle = TextEditingController();
   final plate = TextEditingController();
+  String selectedDriverVehicleType = 'taxi';
   bool loading = false;
 
   void message(String value) {
@@ -2346,6 +2359,7 @@ class _AddDriverFormState extends State<AddDriverForm> {
         'phone': normalizedPhone,
         'authEmail': loginEmail,
         'vehicle': car,
+        'vehicleType': selectedDriverVehicleType,
         'plate': carPlate,
         'status': 'approved',
         'online': false,
@@ -2459,6 +2473,22 @@ class _AddDriverFormState extends State<AddDriverForm> {
             field('NAME', name, Icons.person),
             field('PHONE', phone, Icons.phone, type: TextInputType.phone),
             field('CAR NAME', vehicle, Icons.directions_car),
+            DropdownButtonFormField<String>(
+              value: selectedDriverVehicleType,
+              decoration: const InputDecoration(
+                labelText: 'VEHICLE TYPE',
+                prefixIcon: Icon(Icons.local_taxi),
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(value: 'taxi', child: Text('TAXI')),
+                DropdownMenuItem(value: 'bajaj', child: Text('BAJAAJ')),
+              ],
+              onChanged: loading ? null : (value) {
+                if (value != null) setState(() => selectedDriverVehicleType = value);
+              },
+            ),
+            const SizedBox(height: 12),
             field('PLATE NUMBER', plate, Icons.confirmation_number),
             SizedBox(
               width: double.infinity,
