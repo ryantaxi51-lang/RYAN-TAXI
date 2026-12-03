@@ -65,6 +65,14 @@ service cloud.firestore {
 
       allow update: if isAdmin()
         || (signedIn()
+          && resource.data.passengerUid == request.auth.uid
+          && resource.data.status == 'ongoing'
+          && resource.data.get('waitingStatus', 'none') in ['none', 'stopped', 'rejected']
+          && request.resource.data.waitingStatus == 'requested'
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['waitingStatus', 'waitingRequestedAt'])
+          && request.resource.data.waitingRequestedAt == request.time)
+        || (signedIn()
           && resource.data.driverId == request.auth.uid
           && (
             (
@@ -91,6 +99,35 @@ service cloud.firestore {
               && request.resource.data.distanceMeters == 0
               && request.resource.data.startLatitude is number
               && request.resource.data.startLongitude is number
+            )
+            ||
+            (
+              resource.data.status == 'ongoing'
+              && request.resource.data.status == 'ongoing'
+              && resource.data.get('waitingStatus', 'none') == 'requested'
+              && request.resource.data.waitingStatus in ['active', 'rejected']
+              && request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['waitingStatus', 'waitStartedAt', 'waitingFareSLSH', 'waitingRespondedAt'])
+              && ((request.resource.data.waitingStatus == 'active'
+                    && request.resource.data.waitStartedAt == request.time
+                    && request.resource.data.waitingFareSLSH == 0)
+                  || (request.resource.data.waitingStatus == 'rejected'
+                    && request.resource.data.waitingRespondedAt == request.time))
+            )
+            ||
+            (
+              resource.data.status == 'ongoing'
+              && request.resource.data.status == 'ongoing'
+              && resource.data.get('waitingStatus', 'none') == 'active'
+              && request.resource.data.waitingStatus == 'stopped'
+              && request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['waitingStatus', 'waitEndedAt', 'waitingSeconds',
+                    'waitingMinutes', 'waitingRatePerMinute', 'waitingFareSLSH'])
+              && request.resource.data.waitEndedAt == request.time
+              && request.resource.data.waitingSeconds is number
+              && request.resource.data.waitingMinutes is number
+              && request.resource.data.waitingRatePerMinute is number
+              && request.resource.data.waitingFareSLSH is number
             )
             ||
             (
