@@ -42,6 +42,7 @@ service cloud.firestore {
         && request.resource.data.status == 'requested'
         && request.resource.data.keys().hasOnly([
           'passengerUid', 'passengerName', 'passengerPhone', 'cityId', 'cityName',
+          'farePerKm', 'waitingRatePerMinute',
           'driverId', 'driverName', 'driverPhone', 'vehicleType',
           'pickupScheduledAt', 'pickupLatitude', 'pickupLongitude',
           'status', 'requestedAt'
@@ -50,7 +51,13 @@ service cloud.firestore {
         && request.resource.data.passengerPhone is string
         && request.resource.data.cityId is string
         && request.resource.data.cityName is string
+        && request.resource.data.farePerKm is number
+        && request.resource.data.farePerKm > 0
+        && request.resource.data.waitingRatePerMinute is number
+        && request.resource.data.waitingRatePerMinute >= 0
         && get(/databases/$(database)/documents/serviceAreas/$(request.resource.data.cityId)).data.enabled == true
+        && request.resource.data.farePerKm == get(/databases/$(database)/documents/serviceAreas/$(request.resource.data.cityId)).data.farePerKm
+        && request.resource.data.waitingRatePerMinute == get(/databases/$(database)/documents/serviceAreas/$(request.resource.data.cityId)).data.waitingPerMinute
         && get(/databases/$(database)/documents/drivers/$(request.resource.data.driverId)).data.cityId == request.resource.data.cityId
         && request.resource.data.driverId is string
         && request.resource.data.driverName is string
@@ -214,7 +221,7 @@ service cloud.firestore {
                   .hasOnly([
                     'status', 'endedAt', 'distanceMeters', 'finalLatitude',
                     'finalLongitude', 'farePerKm', 'distanceFareSLSH',
-                    'fareSLSH', 'pointsEarned'
+                    'waitingFareSLSH', 'fareSLSH', 'pointsEarned'
                   ])
               && request.resource.data.endedAt == request.time
               && request.resource.data.distanceMeters is number

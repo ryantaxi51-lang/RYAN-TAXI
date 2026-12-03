@@ -32,12 +32,12 @@ const double farePerKm = 7000;
 const LatLng hargeisaCenter = LatLng(9.5624, 44.0770);
 
 const defaultServiceAreas = <Map<String, dynamic>>[
-  {'id': 'hargeisa', 'name': 'Hargeysa', 'centerLat': 9.5624, 'centerLng': 44.0770, 'radiusKm': 35.0},
-  {'id': 'burco', 'name': 'Burco', 'centerLat': 9.5220, 'centerLng': 45.5330, 'radiusKm': 25.0},
-  {'id': 'berbera', 'name': 'Berbera', 'centerLat': 10.4396, 'centerLng': 45.0140, 'radiusKm': 25.0},
-  {'id': 'boorama', 'name': 'Boorama', 'centerLat': 9.9330, 'centerLng': 43.1830, 'radiusKm': 20.0},
-  {'id': 'ceerigaabo', 'name': 'Ceerigaabo', 'centerLat': 10.6160, 'centerLng': 47.3670, 'radiusKm': 20.0},
-  {'id': 'gebiley', 'name': 'Gebiley', 'centerLat': 9.7160, 'centerLng': 43.6170, 'radiusKm': 20.0},
+  {'id': 'hargeisa', 'name': 'Hargeysa', 'centerLat': 9.5624, 'centerLng': 44.0770, 'radiusKm': 35.0, 'farePerKm': 7000, 'waitingPerMinute': 500},
+  {'id': 'burco', 'name': 'Burco', 'centerLat': 9.5220, 'centerLng': 45.5330, 'radiusKm': 25.0, 'farePerKm': 7000, 'waitingPerMinute': 500},
+  {'id': 'berbera', 'name': 'Berbera', 'centerLat': 10.4396, 'centerLng': 45.0140, 'radiusKm': 25.0, 'farePerKm': 7000, 'waitingPerMinute': 500},
+  {'id': 'boorama', 'name': 'Boorama', 'centerLat': 9.9330, 'centerLng': 43.1830, 'radiusKm': 20.0, 'farePerKm': 7000, 'waitingPerMinute': 500},
+  {'id': 'ceerigaabo', 'name': 'Ceerigaabo', 'centerLat': 10.6160, 'centerLng': 47.3670, 'radiusKm': 20.0, 'farePerKm': 7000, 'waitingPerMinute': 500},
+  {'id': 'gebiley', 'name': 'Gebiley', 'centerLat': 9.7160, 'centerLng': 43.6170, 'radiusKm': 20.0, 'farePerKm': 7000, 'waitingPerMinute': 500},
 ];
 
 Future<Map<String, dynamic>?> findServiceArea(double latitude, double longitude) async {
@@ -670,6 +670,14 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       }
       final driverName = driverData['name']?.toString() ?? 'Darawal';
       final driverPhone = driverData['phone']?.toString() ?? '';
+      final cityFareDoc = await db.collection('serviceAreas').doc(passengerCityId!).get();
+      final cityFareData = cityFareDoc.data() ?? <String, dynamic>{};
+      final cityFarePerKm = cityFareData['farePerKm'];
+      final cityWaitingPerMinute = cityFareData['waitingPerMinute'];
+      if (cityFarePerKm is! num || cityFarePerKm <= 0 ||
+          cityWaitingPerMinute is! num || cityWaitingPerMinute < 0) {
+        throw Exception('Qiimaha magaalada wali ma dhammaystirna. La xiriir maamulka.');
+      }
 
       final trip = await db.collection('trips').add({
         'passengerUid': passenger.uid,
@@ -681,6 +689,8 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
         'vehicleType': selectedVehicle,
         'cityId': passengerCityId,
         'cityName': passengerCityName,
+        'farePerKm': cityFarePerKm,
+        'waitingRatePerMinute': cityWaitingPerMinute,
         'pickupScheduledAt': scheduledPickupAt == null
             ? null
             : Timestamp.fromDate(scheduledPickupAt!),
@@ -2339,8 +2349,10 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
       }
       final elapsed = DateTime.now().difference(started.toDate()).inSeconds;
       final seconds = elapsed < 0 ? 0 : elapsed;
-      final settings = await db.collection('settings').doc('app').get();
-      final perMinute = (settings.data()?['waitingPerMinute'] as num?)?.toDouble() ?? 500;
+      final perMinute = (data['waitingRatePerMinute'] as num?)?.toDouble();
+      if (perMinute == null || perMinute < 0) {
+        throw Exception('Qiimaha sugitaanka magaalada kuma jiro dalabkan.');
+      }
       final minutes = (seconds / 60).ceil();
       final amount = minutes * perMinute;
       await ref.update({
@@ -2390,7 +2402,10 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
       }
       final settings = await db.collection('settings').doc('app').get();
       final settingsData = settings.data() ?? {};
-      final rate = (settingsData['farePerKm'] as num?)?.toDouble() ?? farePerKm;
+      final rate = (data['farePerKm'] as num?)?.toDouble();
+      if (rate == null || rate <= 0) {
+        throw Exception('Qiimaha KM-ka magaalada kuma jiro dalabkan.');
+      }
       final pointsRate = (settingsData['pointsPerKm'] as num?)?.toDouble() ?? 1.76;
       final distanceKm = distanceMeters / 1000;
       final distanceFare = distanceKm * rate;
@@ -3364,6 +3379,14 @@ class _ServiceAreasAdminPanelState extends State<ServiceAreasAdminPanel> {
             'createdAt': FieldValue.serverTimestamp(),
             'updatedAt': FieldValue.serverTimestamp(),
           });
+        } else {
+          final data = existing.data() ?? <String, dynamic>{};
+          final defaults = <String, dynamic>{};
+          if (data['farePerKm'] is! num) defaults['farePerKm'] = city['farePerKm'];
+          if (data['waitingPerMinute'] is! num) defaults['waitingPerMinute'] = city['waitingPerMinute'];
+          if (defaults.isNotEmpty) {
+            await ref.set({...defaults, 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+          }
         }
       }
     } catch (e) {
@@ -4093,150 +4116,100 @@ class DriverAdminCard extends StatelessWidget {
   }
 }
 
-// FARE SETTINGS
-class FareSettings extends StatefulWidget {
+// CITY-BASED FARE SETTINGS
+class FareSettings extends StatelessWidget {
   const FareSettings({super.key});
-
-  @override
-  State<FareSettings> createState() => _FareSettingsState();
-}
-
-class _FareSettingsState extends State<FareSettings> {
-  final controller = TextEditingController();
-  final pointsController = TextEditingController();
-  final waitingController = TextEditingController();
-  bool loading = false;
-
-  Future<void> saveFare() async {
-    final value = num.tryParse(controller.text.trim());
-    final pointsRate = num.tryParse(pointsController.text.trim());
-    final waitingRate = num.tryParse(waitingController.text.trim());
-
-    if (value == null || value <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Geli qiime sax ah halkii KM.')),
-      );
-      return;
-    }
-    if (pointsRate == null || pointsRate < 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Geli dhibco sax ah halkii KM.')),
-      );
-      return;
-    }
-    if (waitingRate == null || waitingRate < 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Geli qiime sax ah halkii daqiiqo ee sugitaanka.')),
-      );
-      return;
-    }
-
-    setState(() => loading = true);
-    try {
-      await db.collection('settings').doc('app').set({
-        'farePerKm': value,
-        'pointsPerKm': pointsRate,
-        'waitingPerMinute': waitingRate,
-        'updatedAt': FieldValue.serverTimestamp(),
-        'updatedBy': auth.currentUser?.uid,
-      }, SetOptions(merge: true));
-
-      controller.clear();
-      pointsController.clear();
-      waitingController.clear();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Qiimaha iyo dhibcaha waa la kaydiyey.')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Kaydintu way fashilantay: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => loading = false);
-    }
-  }
-
-  @override
-  void dispose() {
-    controller.dispose();
-    pointsController.dispose();
-    waitingController.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     return Card(
       color: card,
       child: Padding(
         padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-              stream: db.collection('settings').doc('app').snapshots(),
-              builder: (context, snapshot) {
-                final settings = snapshot.data?.data() ?? {};
-                final value = settings['farePerKm'];
-                final points = settings['pointsPerKm'];
-                final waiting = settings['waitingPerMinute'];
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Qiimaha hadda: ${money(value is num ? value : farePerKm)} / KM',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    Text('Dhibcaha hadda: ${(points is num ? points : 1.76).toStringAsFixed(2)} / KM'),
-                    Text('Sugitaanka hadda: ${money(waiting is num ? waiting : 500)} / daqiiqo'),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: 'Qiime halkii KM (SLSH)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: pointsController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: 'Dhibco halkii KM',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: waitingController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: 'Qiimaha sugitaanka halkii daqiiqo (SLSH)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: loading ? null : saveFare,
-                child: loading
-                    ? const CircularProgressIndicator()
-                    : const Text('KAYDI DHAMMAAN QIIMAYAASHA'),
-              ),
-            ),
-          ],
-        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('QIIMAHA MAGAALO KASTA', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: green)),
+          const SizedBox(height: 6),
+          const Text('Qiimaha safarku waa masaafada (KM) iyo sugitaanka oo keliya. Lacag bilow safar ma jirto.'),
+          const SizedBox(height: 12),
+          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: db.collection('serviceAreas').snapshots(),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) return Text('Qiimaha magaalooyinka lama akhrin karo: ${snapshot.error}');
+              if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+              final cities = [...snapshot.data!.docs];
+              cities.sort((a,b) => a.data()['name'].toString().compareTo(b.data()['name'].toString()));
+              if (cities.isEmpty) return const Text('Magaalooyinka wali lama diiwaangelin.');
+              return Column(children: cities.map((doc) => CityFareEditor(
+                key: ValueKey(doc.id), cityId: doc.id,
+                cityName: doc.data()['name']?.toString() ?? doc.id,
+                farePerKm: (doc.data()['farePerKm'] as num?)?.toDouble() ?? 7000,
+                waitingPerMinute: (doc.data()['waitingPerMinute'] as num?)?.toDouble() ?? 500,
+              )).toList());
+            },
+          ),
+        ]),
       ),
+    );
+  }
+}
+
+class CityFareEditor extends StatefulWidget {
+  final String cityId, cityName;
+  final double farePerKm, waitingPerMinute;
+  const CityFareEditor({super.key, required this.cityId, required this.cityName, required this.farePerKm, required this.waitingPerMinute});
+  @override
+  State<CityFareEditor> createState() => _CityFareEditorState();
+}
+
+class _CityFareEditorState extends State<CityFareEditor> {
+  late final TextEditingController fareController, waitingController;
+  bool saving = false;
+  @override
+  void initState() {
+    super.initState();
+    fareController = TextEditingController(text: widget.farePerKm.toStringAsFixed(0));
+    waitingController = TextEditingController(text: widget.waitingPerMinute.toStringAsFixed(0));
+  }
+  Future<void> saveCityFare() async {
+    final fare = num.tryParse(fareController.text.trim());
+    final waiting = num.tryParse(waitingController.text.trim());
+    if (fare == null || fare <= 0 || waiting == null || waiting < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Geli qiime KM iyo sugitaan oo sax ah.')));
+      return;
+    }
+    setState(() => saving = true);
+    try {
+      await db.collection('serviceAreas').doc(widget.cityId).update({
+        'farePerKm': fare, 'waitingPerMinute': waiting,
+        'fareUpdatedAt': FieldValue.serverTimestamp(), 'fareUpdatedBy': auth.currentUser?.uid,
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Qiimaha ${widget.cityName} waa la kaydiyey.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Qiimaha lama kaydin: $e')));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+  @override
+  void dispose() { fareController.dispose(); waitingController.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: Colors.black.withOpacity(0.20), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white12)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(widget.cityName.toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold, color: green, fontSize: 15)),
+        const SizedBox(height: 9),
+        TextField(controller: fareController, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: 'Qiimaha halkii KM (SLSH)', border: OutlineInputBorder())),
+        const SizedBox(height: 9),
+        TextField(controller: waitingController, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: 'Sugitaanka halkii daqiiqo (SLSH)', border: OutlineInputBorder())),
+        const SizedBox(height: 9),
+        SizedBox(width: double.infinity, child: ElevatedButton(
+          onPressed: saving ? null : saveCityFare,
+          child: saving ? const CircularProgressIndicator() : const Text('KAYDI QIIMAHA MAGAALADAN'),
+        )),
+      ]),
     );
   }
 }
