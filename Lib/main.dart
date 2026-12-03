@@ -1278,6 +1278,77 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   @override
   void initState() {
     super.initState();
+    _restoreOnlineState();
+  }
+
+  Future<void> _restoreOnlineState() async {
+    try {
+      final profile = await db.collection('drivers').doc(widget.driverId).get()
+          .timeout(const Duration(seconds: 10));
+      final data = profile.data();
+      if (!profile.exists || data == null ||
+          data['status'] != 'approved' || data['online'] != true) {
+        return;
+      }
+
+      final vehicleType = data['vehicleType']?.toString();
+      if (vehicleType != 'taxi' && vehicleType != 'bajaj') return;
+
+      final presence = await locationRef.get()
+          .timeout(const Duration(seconds: 8));
+      final raw = presence.value;
+      if (raw is! Map) {
+        await db.collection('drivers').doc(widget.driverId).update({
+          'online': false,
+        }).timeout(const Duration(seconds: 5));
+        return;
+      }
+
+      final presenceData = Map<dynamic, dynamic>.from(raw);
+      final updatedAt = presenceData['updatedAt'];
+      final isFresh = updatedAt is num &&
+          DateTime.now().millisecondsSinceEpoch - updatedAt.toInt() <= 120000;
+      final correctVehicle = presenceData['vehicleType']?.toString() == vehicleType;
+      if (!isFresh || !correctVehicle) {
+        await locationRef.remove().timeout(const Duration(seconds: 5));
+        await db.collection('drivers').doc(widget.driverId).update({
+          'online': false,
+        }).timeout(const Duration(seconds: 5));
+        return;
+      }
+
+      if (!await checkLocationPermission()) {
+        await goOffline();
+        return;
+      }
+      if (!mounted) return;
+      setState(() => online = true);
+      _startPositionUpdates(vehicleType);
+      showMessage('Xaaladdaadii ONLINE waa la soo celiyey.');
+    } catch (e) {
+      // Do not silently overwrite server state when the network is unavailable.
+      showMessage('Xaaladda ONLINE lama soo celin karin. Hubi internet-ka: $e');
+    }
+  }
+
+  void _startPositionUpdates(String vehicleType) {
+    positionSubscription?.cancel();
+    positionSubscription = Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 5,
+      ),
+    ).listen((position) async {
+      if (!online || loading) return;
+      try {
+        await locationRef.update({
+          'latitude': position.latitude,
+          'longitude': position.longitude,
+          'vehicleType': vehicleType,
+          'updatedAt': ServerValue.timestamp,
+        }).timeout(const Duration(seconds: 8));
+      } catch (_) {}
+    });
   }
 
   Future<bool> checkLocationPermission() async {
@@ -1362,25 +1433,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         'online': true,
       }).timeout(const Duration(seconds: 8));
 
-      await positionSubscription?.cancel();
-      positionSubscription = Geolocator.getPositionStream(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 5,
-        ),
-      ).listen((position) async {
-        if (!online || loading) return;
-        try {
-          await locationRef.update({
-            'latitude': position.latitude,
-            'longitude': position.longitude,
-            'vehicleType': driverVehicleType,
-            'updatedAt': ServerValue.timestamp,
-          }).timeout(const Duration(seconds: 8));
-        } catch (_) {}
-      });
-
       if (mounted) setState(() => online = true);
+      _startPositionUpdates(driverVehicleType);
       showMessage('Waxaad hadda tahay ONLINE.');
     } catch (e) {
       // Nadiifin gaaban; fashilkeedu ma xannibayo shaashadda.
