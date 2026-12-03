@@ -67,231 +67,863 @@ class RyanTaxiApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'RYAN TAXI',
+      theme: ThemeData(
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: dark,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: green,
+          brightness: Brightness.dark,
+        ),
+        useMaterial3: true,
+      ),
+      home: const SplashScreen(),
+    );
+  }
+}
+
+// SPLASH
+class SplashScreen extends StatefulWidget {
+  const SplashScreen({super.key});
+
+  @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen> {
+  Timer? timer;
+
+  @override
+  void initState() {
+    super.initState();
+    timer = Timer(const Duration(seconds: 2), _openSavedSession);
+  }
+
+  Future<void> _openSavedSession() async {
+    if (!mounted) return;
+    Widget destination = const PhoneLoginScreen();
+    final user = auth.currentUser;
+
+    if (user != null) {
+      if (user.uid == adminUid) {
+        destination = const AdminDashboard();
+      } else {
+        try {
+          final driver = await db.collection('drivers').doc(user.uid).get()
+              .timeout(const Duration(seconds: 10));
+          if (driver.exists) {
+            final status = driver.data()?['status']?.toString() ?? 'pending';
+            destination = status == 'approved'
+                ? DriverHomeScreen(driverId: user.uid)
+                : DriverPendingScreen(driverId: user.uid);
+          } else {
+            destination = const CustomerDashboard();
+          }
+        } catch (_) {
+          // Keep an authenticated session usable if the profile lookup is
+          // temporarily unavailable; the normal customer screen is fallback.
+          destination = const CustomerDashboard();
+        }
+      }
+    }
+
+    if (!mounted) return;
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => destination),
+    );
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SizedBox.expand(
+        child: Image.asset(
+          '20261122_222229.png',
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => const Center(
+            child: Text(
+              'RYAN TAXI',
+              style: TextStyle(
+                color: Colors.yellow,
+                fontSize: 32,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// PASSENGER ACCESS: NAME + PHONE ONLY (NO PASSWORD / NO SMS OTP)
+class PhoneLoginScreen extends StatefulWidget {
+  const PhoneLoginScreen({super.key});
+
+  @override
+  State<PhoneLoginScreen> createState() => _PhoneLoginScreenState();
+}
+
+class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
+  final phoneController = TextEditingController();
+  final nameController = TextEditingController();
+  bool loading = false;
+
+  void message(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text)),
+    );
+  }
+
+  String? normalizedPassengerPhone() {
+    var digits = phoneController.text.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.startsWith('252')) digits = digits.substring(3);
+    if (digits.startsWith('0')) digits = digits.substring(1);
+    if (digits.length < 8 || digits.length > 10) return null;
+    return '+252$digits';
+  }
+
+  Future<void> continueAsPassenger() async {
+    final phone = normalizedPassengerPhone();
+    final name = nameController.text.trim();
+
+    if (name.length < 2) {
+      message('Fadlan geli magacaaga.');
+      return;
+    }
+    if (phone == null) {
+      message('Fadlan geli telefoon sax ah.');
+      return;
+    }
+
+    setState(() => loading = true);
+    try {
+      // Keep an existing Firebase session; otherwise create a password-free
+      // anonymous session so Firestore rules can still bind data to a UID.
+      User? user = auth.currentUser;
+      if (user == null) {
+        final credential = await auth.signInAnonymously();
+        user = credential.user;
+      }
+      if (user == null) throw Exception('Akoonka rakaabka lama samayn karin.');
+
+      final passengerRef = db.collection('passengers').doc(user.uid);
+      final existing = await passengerRef.get();
+
+      await passengerRef.set({
+        'uid': user.uid,
+        'name': name,
+        'phone': phone,
+        'authMethod': 'anonymous_phone_name',
+        'phoneVerified': false,
+        'updatedAt': FieldValue.serverTimestamp(),
+        if (!existing.exists) 'createdAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const CustomerDashboard()),
+        (_) => false,
+      );
+    } on FirebaseAuthException catch (e) {
+      var text = e.message ?? 'Gelitaanku wuu fashilmay.';
+      if (e.code == 'operation-not-allowed') {
+        text = 'Firebase Anonymous Sign-in wali lama hawlgelin. Admin-ku waa inuu ka shido Firebase Authentication.';
+      }
+      message(text);
+    } catch (e) {
+      message('Khalad ayaa dhacay: $e');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    phoneController.dispose();
+    nameController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(25),
+            child: Column(
+              children: [
+                const SizedBox(height: 35),
+                const Icon(Icons.local_taxi, size: 90, color: green),
+                const SizedBox(height: 20),
+                const Text(
+                  'RYAN TAXI',
+                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Geli magacaaga iyo lambarka telefoonka si aad u sii wadato.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 28),
+                TextField(
+                  controller: nameController,
+                  textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'Magacaaga',
+                    prefixIcon: Icon(Icons.person_outline),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: phoneController,
+                  keyboardType: TextInputType.phone,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => loading ? null : continueAsPassenger(),
+                  decoration: const InputDecoration(
+                    prefixText: '+252 ',
+                    labelText: 'Lambarka telefoonka',
+                    prefixIcon: Icon(Icons.phone),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 22),
+                SizedBox(
+                  width: double.infinity,
+                  height: 55,
+                  child: ElevatedButton(
+                    onPressed: loading ? null : continueAsPassenger,
+                    style: ElevatedButton.styleFrom(backgroundColor: green),
+                    child: loading
+                        ? const CircularProgressIndicator()
+                        : const Text('SII WAD'),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Password, SMS iyo OTP midna looma baahna.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: Colors.white70),
+                ),
+                const SizedBox(height: 24),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const DriverLoginScreen()),
+                      ),
+                      child: const Text('Darawal - Gal'),
+                    ),
+                    const Text('|'),
+                    TextButton(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const AdminLoginScreen()),
+                      ),
+                      child: const Text('Maamule'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// CUSTOMER MAP
+class CustomerDashboard extends StatefulWidget {
+  const CustomerDashboard({super.key});
+
+  @override
+  State<CustomerDashboard> createState() => _CustomerDashboardState();
+}
+
+class _CustomerDashboardState extends State<CustomerDashboard> {
+  final MapController mapController = MapController();
+
+  StreamSubscription<DatabaseEvent>? driverSubscription;
+  final Map<String, Map<String, dynamic>> onlineDrivers = {};
+
+  LatLng? passengerLocation;
+  LatLng? destinationLocation;
+  bool locating = false;
+  bool searching = false;
+  String? nearestDriverId;
+  String selectedVehicle = 'taxi';
+  DateTime? scheduledPickupAt;
+
+  Future<void> choosePickupTime() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: card,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Waqtiga qaadista', style: TextStyle(
+                fontSize: 18, fontWeight: FontWeight.bold,
+              )),
+            ),
+            ListTile(
+              leading: const Icon(Icons.flash_on, color: green),
+              title: const Text('Hadda'),
+              subtitle: const Text('Taxi-ga hadda dalbo'),
+              onTap: () => Navigator.pop(sheetContext, 'now'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.schedule, color: green),
+              title: const Text('Waqti kale'),
+              subtitle: const Text('Dooro maalin iyo saacad (30 maalmood gudahood)'),
+              onTap: () => Navigator.pop(sheetContext, 'later'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (!mounted || choice == null) return;
+    if (choice == 'now') {
+      setState(() => scheduledPickupAt = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Waxaad dooratay in hadda laguu dalbo.')),
+      );
+      return;
+    }
+
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: scheduledPickupAt ?? now,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 30)),
+      helpText: 'Dooro maalinta qaadista',
+      cancelText: 'JOOJI',
+      confirmText: 'SII WAD',
+    );
+    if (!mounted || date == null) return;
+
+    final time = await showTimePicker(
+      context: context,
+      initialTime: scheduledPickupAt != null
+          ? TimeOfDay.fromDateTime(scheduledPickupAt!)
+          : TimeOfDay.fromDateTime(now),
+      helpText: 'Dooro saacadda qaadista',
+      cancelText: 'JOOJI',
+      confirmText: 'XAQIIJI',
+    );
+    if (!mounted || time == null) return;
+
+    final selected = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    if (selected.isBefore(now)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Waqtiga aad dooratay wuu dhaafay.')),
+      );
+      return;
+    }
+    if (selected.isAfter(now.add(const Duration(days: 30)))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Waxaad dooran kartaa ugu badnaan 30 maalmood.')),
+      );
+      return;
+    }
+    setState(() => scheduledPickupAt = selected);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Waqtiga qaadista: ${selected.day}/${selected.month}/${selected.year} - ${TimeOfDay.fromDateTime(selected).format(context)}')),
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    listenToDrivers();
+    getPassengerLocation();
+  }
+
+  void listenToDrivers() {
+    driverSubscription =
+        rtdb.ref('onlineDrivers').onValue.listen((event) {
+      final result = <String, Map<String, dynamic>>{};
+
+      if (event.snapshot.value is Map) {
+        final raw = Map<dynamic, dynamic>.from(
+          event.snapshot.value as Map,
+        );
+
+        for (final entry in raw.entries) {
+          if (entry.value is Map) {
+            final value = Map<String, dynamic>.from(
+              entry.value as Map,
+            );
+
+            final lat = value['latitude'];
+            final lng = value['longitude'];
+
+            if (lat is num && lng is num) {
+              result[entry.key.toString()] = value;
+            }
+          }
+        }
+      }
+
+      if (mounted) {
+        setState(() {
+          onlineDrivers
+            ..clear()
+            ..addAll(result);
+        });
+      }
+    }, onError: (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('GPS-ka darawallada: $error')),
+        );
+      }
+    });
+  }
+
+  Future<void> getPassengerLocation() async {
+    if (mounted) setState(() => locating = true);
+
+    try {
+      final serviceEnabled =
+          await Geolocator.isLocationServiceEnabled();
+
+      if (!serviceEnabled) {
+        throw Exception('Daar GPS-ka telefoonka.');
+      }
+
+      LocationPermission permission =
+          await Geolocator.checkPermission();
+
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        throw Exception('Oggolaanshaha GPS-ka lama helin.');
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        passengerLocation = LatLng(
+          position.latitude,
+          position.longitude,
+        );
+      });
+
+      mapController.move(passengerLocation!, 15);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Goobtaada: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => locating = false);
+    }
+  }
+
+  Future<void> searchNearestDriver() async {
+    if (searching) return;
+    if (passengerLocation == null) await getPassengerLocation();
+    if (passengerLocation == null) return;
+
+    if (onlineDrivers.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Hadda ma jiro darawal ONLINE ah.')),
+      );
+      return;
+    }
+
+    setState(() => searching = true);
+    try {
+      String? nearestId;
+      double shortestDistance = double.infinity;
+      for (final entry in onlineDrivers.entries) {
+        final lat = (entry.value['latitude'] as num).toDouble();
+        final lng = (entry.value['longitude'] as num).toDouble();
+        final distance = Geolocator.distanceBetween(
+          passengerLocation!.latitude,
+          passengerLocation!.longitude,
+          lat,
+          lng,
+        );
+        if (distance < shortestDistance) {
+          shortestDistance = distance;
+          nearestId = entry.key;
+        }
+      }
+
+      if (nearestId == null) throw Exception('Darawal lama helin.');
+      final passenger = auth.currentUser;
+      if (passenger == null) throw Exception('Fadlan marka hore gal.');
+
+      final existingTrips = await db.collection('trips')
+          .where('passengerUid', isEqualTo: passenger.uid)
+          .get();
+      final hasActiveTrip = existingTrips.docs.any((doc) =>
+          ['requested', 'accepted', 'ongoing'].contains(doc.data()['status']));
+      if (hasActiveTrip) {
+        throw Exception('Waxaad hore u leedahay dalab ama safar socda.');
+      }
+
+      final passengerDoc = await db.collection('passengers').doc(passenger.uid).get();
+      final passengerData = passengerDoc.data() ?? <String, dynamic>{};
+      final passengerPhone = passengerData['phone']?.toString() ?? '';
+      final passengerName = passengerData['name']?.toString() ?? 'Rakaab';
+
+      final driverDoc = await db.collection('drivers').doc(nearestId).get();
+      final driverData = driverDoc.data();
+      if (!driverDoc.exists || driverData == null ||
+          driverData['status'] != 'approved' || driverData['online'] != true) {
+        throw Exception('Darawalkii waa offline noqday. Mar kale isku day.');
+      }
+      final driverName = driverData['name']?.toString() ?? 'Darawal';
+      final driverPhone = driverData['phone']?.toString() ?? '';
+
+      final trip = await db.collection('trips').add({
+        'passengerUid': passenger.uid,
+        'passengerName': passengerName,
+        'passengerPhone': passengerPhone,
+        'driverId': nearestId,
+        'driverName': driverName,
+        'driverPhone': driverPhone,
+        'vehicleType': selectedVehicle,
+        'pickupScheduledAt': scheduledPickupAt == null
+            ? null
+            : Timestamp.fromDate(scheduledPickupAt!),
+        'pickupLatitude': passengerLocation!.latitude,
+        'pickupLongitude': passengerLocation!.longitude,
+        'status': 'requested',
+        'requestedAt': FieldValue.serverTimestamp(),
+      });
+
+      if (!mounted) return;
+      setState(() {
+        nearestDriverId = nearestId;
+        searching = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Dalabka taxi-ga waa la diray. Darawal: $driverName. Lambarka dalabka: ${trip.id.substring(0, 6)}')),
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => searching = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Dalabka wuu fashilmay: $e')),
+        );
+      }
+    }
+  }
+
+  List<Marker> buildMarkers() {
+    final markers = <Marker>[];
+
+    if (passengerLocation != null) {
+      markers.add(
+        Marker(
+          point: passengerLocation!,
+          width: 48,
+          height: 48,
+          child: const Icon(
+            Icons.person_pin_circle,
+            color: Colors.blue,
+            size: 44,
+          ),
+        ),
+      );
+    }
+
+    for (final entry in onlineDrivers.entries) {
+      final data = entry.value;
+      final lat = (data['latitude'] as num).toDouble();
+      final lng = (data['longitude'] as num).toDouble();
+
+      markers.add(
+        Marker(
+          point: LatLng(lat, lng),
+          width: 55,
+          height: 55,
+          child: const Icon(
+            Icons.local_taxi,
+            color: Colors.yellow,
+            size: 38,
+          ),
+        ),
+      );
+    }
+
+    return markers;
+  }
+
+  Future<void> logout() async {
+    await auth.signOut();
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const PhoneLoginScreen()),
+      (_) => false,
+    );
+  }
+
+  @override
+  void dispose() {
+    driverSubscription?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final screen = MediaQuery.sizeOf(context);
     return Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: FlutterMap(
-                mapController: mapController,
-                options: MapOptions(
-                  initialCenter: hargeisaCenter,
-                  initialZoom: 13,
-                  minZoom: 10,
-                  maxZoom: 18,
-                ),
-                children: [
-                  TileLayer(
-                    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.ryantaxi.ryan_taxi',
-                  ),
-                  MarkerLayer(markers: buildMarkers()),
-                  RichAttributionWidget(
-                    attributions: [
-                      TextSourceAttribution('© OpenStreetMap contributors'),
-                    ],
-                  ),
-                ],
+        child: SizedBox.expand(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Isticmaal sawirka asalka ah ee user-ku bixiyey, wax dib-u-sawirid ah ma jirto.
+              Image.asset(
+                '20261123_153712.png',
+                fit: BoxFit.fill,
+                alignment: Alignment.center,
               ),
-            ),
-            Positioned(
-              top: 10,
-              left: 14,
-              right: 12,
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'RYAN TAXI',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 23,
-                        fontWeight: FontWeight.w900,
-                        shadows: [Shadow(color: Colors.black, blurRadius: 8)],
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Ogeysiisyada',
-                    onPressed: () {
-                      showDialog<void>(
-                        context: context,
-                        builder: (dialogContext) => AlertDialog(
-                          backgroundColor: card,
-                          title: const Text('Ogeysiisyada RYAN TAXI'),
-                          content: const SizedBox(
-                            width: 320,
-                            child: SingleChildScrollView(child: NoticeFeed()),
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(dialogContext),
-                              child: const Text('XIR'),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.notifications_none, color: Colors.white, size: 28),
-                  ),
-                  PopupMenuButton<String>(
-                    tooltip: 'Menu',
-                    color: card,
-                    onSelected: (value) {
-                      if (value == 'logout') logout();
-                      if (value == 'location' && !locating) getPassengerLocation();
-                    },
-                    itemBuilder: (context) => const [
-                      PopupMenuItem(value: 'location', child: ListTile(
-                        dense: true,
-                        leading: Icon(Icons.my_location),
-                        title: Text('Cusboonaysii goobta'),
-                      )),
-                      PopupMenuItem(value: 'logout', child: ListTile(
-                        dense: true,
-                        leading: Icon(Icons.logout),
-                        title: Text('Ka bax'),
-                      )),
-                    ],
-                    icon: const Icon(Icons.menu, color: Colors.white, size: 28),
-                  ),
-                ],
-              ),
-            ),
-            Positioned(
-              right: 14,
-              bottom: screen.height * 0.43,
-              child: Material(
-                color: Colors.white,
-                shape: const CircleBorder(),
-                elevation: 5,
-                child: IconButton(
-                  tooltip: 'Goobtayda GPS',
-                  onPressed: locating ? null : getPassengerLocation,
-                  icon: locating
-                      ? const SizedBox(
-                          width: 20, height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.my_location, color: Color(0xFF263238)),
-                ),
-              ),
-            ),
-            DraggableScrollableSheet(
-              initialChildSize: 0.43,
-              minChildSize: 0.34,
-              maxChildSize: 0.72,
-              snap: true,
-              snapSizes: const [0.43, 0.72],
-              builder: (context, scrollController) {
-                return Container(
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF191919),
-                    borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
-                    boxShadow: [BoxShadow(color: Colors.black54, blurRadius: 14)],
-                  ),
-                  child: ListView(
-                    controller: scrollController,
-                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+              // GPS map wuxuu fadhiyaa booska madow ee dhexe ee sawirka.
+              Positioned(
+                left: screen.width * 0.025,
+                right: screen.width * 0.025,
+                top: screen.height * 0.145,
+                bottom: screen.height * 0.105,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Stack(
                     children: [
-                      Center(
-                        child: Container(
-                          width: 42,
-                          height: 5,
-                          decoration: BoxDecoration(
-                            color: Colors.white70,
-                            borderRadius: BorderRadius.circular(10),
+                      FlutterMap(
+                        mapController: mapController,
+                        options: MapOptions(
+                          initialCenter: hargeisaCenter,
+                          initialZoom: 13,
+                          minZoom: 10,
+                          maxZoom: 18,
+                        ),
+                        children: [
+                          TileLayer(
+                            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                            userAgentPackageName: 'com.ryantaxi.ryan_taxi',
+                          ),
+                          MarkerLayer(markers: buildMarkers()),
+                          RichAttributionWidget(
+                            attributions: [
+                              TextSourceAttribution('© OpenStreetMap contributors'),
+                            ],
+                          ),
+                        ],
+                      ),
+                      Positioned(
+                        right: 10,
+                        bottom: 10,
+                        child: Material(
+                          color: Colors.black87,
+                          shape: const CircleBorder(),
+                          elevation: 4,
+                          child: IconButton(
+                            tooltip: 'Goobtayda GPS',
+                            onPressed: locating ? null : getPassengerLocation,
+                            icon: locating
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  )
+                                : const Icon(Icons.my_location, color: Colors.white),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      const Center(
-                        child: Text(
-                          'Dooro gaadhiga aad rabto',
-                          style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700),
+                      Positioned(
+                        left: 8,
+                        bottom: 8,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Colors.black87,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                            child: Text(
+                              'Goobtaada GPS-ka ayaa loo dirayaa darawalka',                              style: const TextStyle(color: Colors.white, fontSize: 11),
+                            ),
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 16),
-                      _vehicleChoice(
+                    ],
+                  ),
+                ),
+              ),
+              // Doorashada gaadiidka iyo waqtiga oo hal saf lagu mideeyay.
+              Positioned(
+                left: 14,
+                right: 14,
+                top: screen.height * 0.075,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _vehicleChoice(
                         title: 'RYAN TAXI',
                         icon: Icons.local_taxi,
                         selected: selectedVehicle == 'taxi',
                         onTap: () => setState(() => selectedVehicle = 'taxi'),
                       ),
-                      const SizedBox(height: 10),
-                      _vehicleChoice(
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _vehicleChoice(
                         title: 'BAJAAJ',
                         icon: Icons.electric_rickshaw,
                         selected: selectedVehicle == 'bajaj',
                         onTap: () => setState(() => selectedVehicle = 'bajaj'),
                       ),
-                      const SizedBox(height: 18),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: SizedBox(
-                              height: 56,
-                              child: ElevatedButton(
-                                onPressed: searching ? null : searchNearestDriver,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: green,
-                                  foregroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                                ),
-                                child: searching
-                                    ? const SizedBox(
-                                        width: 24, height: 24,
-                                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                      )
-                                    : Text(
-                                        selectedVehicle == 'taxi' ? 'DALBO TAXI' : 'DALBO BAJAAJ',
-                                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-                                      ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Material(
-                            color: Colors.transparent,
-                            shape: const CircleBorder(),
-                            child: Ink(
-                              width: 56,
-                              height: 56,
-                              decoration: BoxDecoration(
-                                border: Border.all(color: Colors.white70, width: 1.5),
-                                shape: BoxShape.circle,
-                              ),
-                              child: IconButton(
-                                tooltip: scheduledPickupAt == null
-                                    ? 'Dooro waqtiga qaadista'
-                                    : 'Waqtiga: ${scheduledPickupAt!.toLocal()}',
-                                onPressed: choosePickupTime,
-                                icon: const Icon(Icons.access_time, color: green, size: 25),
-                              ),
-                            ),
-                          ),
-                        ],
+                    ),
+                    const SizedBox(width: 8),
+                    Material(
+                      color: green,
+                      shape: const CircleBorder(),
+                      elevation: 5,
+                      child: IconButton(
+                        tooltip: 'Dooro waqtiga qaadista',
+                        onPressed: choosePickupTime,
+                        icon: const Icon(Icons.access_time, color: Colors.white),
                       ),
-                      if (scheduledPickupAt != null) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          'Waqtiga qaadista: ${scheduledPickupAt!.toLocal()}',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.white70, fontSize: 12),
-                        ),
+                    ),
+                  ],
+                ),
+              ),
+              // Menu iyo ogeysiisyo yaryar oo aan beddelayn sawirka asalka ah.
+              Positioned(
+                top: screen.height * 0.012,
+                right: 8,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Ogeysiisyada',
+                      onPressed: () {
+                        showDialog<void>(
+                          context: context,
+                          builder: (dialogContext) => AlertDialog(
+                            backgroundColor: card,
+                            title: const Text('Ogeysiisyada RYAN TAXI'),
+                            content: const SizedBox(
+                              width: 320,
+                              child: SingleChildScrollView(child: NoticeFeed()),
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(dialogContext),
+                                child: const Text('XIR'),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.notifications_none, color: Colors.yellow),
+                    ),
+                    PopupMenuButton<String>(
+                      tooltip: 'Menu',
+                      color: card,
+                      onSelected: (value) {
+                        if (value == 'logout') logout();
+                        if (value == 'location' && !locating) getPassengerLocation();
+                      },
+                      itemBuilder: (context) => const [
+                        PopupMenuItem(value: 'location', child: ListTile(
+                          dense: true,
+                          leading: Icon(Icons.my_location),
+                          title: Text('Cusboonaysii goobta'),
+                        )),
+                        PopupMenuItem(value: 'logout', child: ListTile(
+                          dense: true,
+                          leading: Icon(Icons.logout),
+                          title: Text('Ka bax'),
+                        )),
                       ],
-                      if (auth.currentUser != null) ...[
-                        const SizedBox(height: 10),
-                        PassengerTripStatus(passengerId: auth.currentUser!.uid),
-                      ],
-                    ],
+                      icon: const Icon(Icons.menu, color: Colors.yellow),
+                    ),
+                  ],
+                ),
+              ),
+              // Badhanka sawirka ku jira waxaa dusha ka saaran aag taabasho oo shaqaynaya.
+              Positioned(
+                left: screen.width * 0.05,
+                right: screen.width * 0.05,
+                bottom: screen.height * 0.012,
+                height: screen.height * 0.075,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(24),
+                    onTap: searching ? null : searchNearestDriver,
+                    child: Center(
+                      child: searching
+                          ? const SizedBox(
+                              width: 26,
+                              height: 26,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 3,
+                                color: Colors.black,
+                              ),
+                            )
+                          : Text(
+                              selectedVehicle == 'taxi' ? 'DALBO TAXI' : 'DALBO BAJAAJ',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w900,
+                                shadows: [Shadow(color: Colors.black87, blurRadius: 5)],
+                              ),
+                            ),
+                    ),
                   ),
-                );
-              },
-            ),
-          ],
+                ),
+              ),
+              if (auth.currentUser != null)
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: screen.height * 0.092,
+                  child: PassengerTripStatus(passengerId: auth.currentUser!.uid),
+                ),
+            ],
+          ),
         ),
       ),
     );
