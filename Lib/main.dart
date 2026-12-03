@@ -789,7 +789,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                   ),
                 ),
               ),
-              // Doorashada labada nooc ee gaadiidka.
+              // Doorashada gaadiidka iyo waqtiga oo hal saf lagu mideeyay.
               Positioned(
                 left: 14,
                 right: 14,
@@ -804,7 +804,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                         onTap: () => setState(() => selectedVehicle = 'taxi'),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: _vehicleChoice(
                         title: 'BAJAAJ',
@@ -813,22 +813,18 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                         onTap: () => setState(() => selectedVehicle = 'bajaj'),
                       ),
                     ),
+                    const SizedBox(width: 8),
+                    Material(
+                      color: green,
+                      shape: const CircleBorder(),
+                      elevation: 5,
+                      child: IconButton(
+                        tooltip: 'Dooro waqtiga qaadista',
+                        onPressed: choosePickupTime,
+                        icon: const Icon(Icons.access_time, color: Colors.white),
+                      ),
+                    ),
                   ],
-                ),
-              ),
-              // Saacadda waa control gaar ah oo ku yaal geeska hoose ee midig.
-              Positioned(
-                right: 12,
-                bottom: screen.height * 0.18,
-                child: Material(
-                  color: green,
-                  shape: const CircleBorder(),
-                  elevation: 5,
-                  child: IconButton(
-                    tooltip: 'Dooro waqtiga qaadista',
-                    onPressed: choosePickupTime,
-                    icon: const Icon(Icons.access_time, color: Colors.white),
-                  ),
                 ),
               ),
               // Menu iyo ogeysiisyo yaryar oo aan beddelayn sawirka asalka ah.
