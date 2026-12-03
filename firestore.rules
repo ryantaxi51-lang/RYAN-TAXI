@@ -77,11 +77,37 @@ service cloud.firestore {
           && (
             (
               resource.data.status == 'requested'
-              && request.resource.data.status in ['accepted', 'rejected']
-              && (request.resource.data.status == 'rejected'
-                || get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.commissionHold != true)
+              && request.resource.data.status == 'requested'
+              && request.resource.data.driverId is string
+              && request.resource.data.driverId != request.auth.uid
+              && request.resource.data.vehicleType == resource.data.vehicleType
+              && request.resource.data.forwardedDriverIds is list
+              && request.resource.data.forwardedDriverIds.hasAll(
+                resource.data.get('forwardedDriverIds', [])
+              )
+              && request.resource.data.forwardedDriverIds.hasAny([request.auth.uid])
+              && request.resource.data.forwardedDriverIds.size()
+                  == resource.data.get('forwardedDriverIds', []).size() + 1
+              && !resource.data.get('forwardedDriverIds', [])
+                  .hasAny([request.resource.data.driverId])
+              && request.resource.data.driverName == ''
+              && request.resource.data.driverPhone == ''
+              && get(/databases/$(database)/documents/drivers/$(request.resource.data.driverId)).data.status == 'approved'
+              && get(/databases/$(database)/documents/drivers/$(request.resource.data.driverId)).data.online == true
+              && get(/databases/$(database)/documents/drivers/$(request.resource.data.driverId)).data.vehicleType == resource.data.vehicleType
               && request.resource.data.diff(resource.data).affectedKeys()
-                  .hasOnly(['status', 'respondedAt'])
+                  .hasOnly(['driverId', 'driverName', 'driverPhone', 'forwardedDriverIds', 'forwardedAt'])
+              && request.resource.data.forwardedAt == request.time
+            )
+            ||
+            (
+              resource.data.status == 'requested'
+              && request.resource.data.status == 'accepted'
+              && get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.commissionHold != true
+              && request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['status', 'driverName', 'driverPhone', 'respondedAt'])
+              && request.resource.data.driverName is string
+              && request.resource.data.driverPhone is string
               && request.resource.data.respondedAt == request.time
             )
             ||
