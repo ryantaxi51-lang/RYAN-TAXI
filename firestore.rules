@@ -113,6 +113,20 @@ service cloud.firestore {
             ||
             (
               resource.data.status == 'accepted'
+              && request.resource.data.status == 'accepted'
+              && request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['lastLatitude', 'lastLongitude', 'distanceUpdatedAt'])
+              && request.resource.data.lastLatitude is number
+              && request.resource.data.lastLatitude >= -90
+              && request.resource.data.lastLatitude <= 90
+              && request.resource.data.lastLongitude is number
+              && request.resource.data.lastLongitude >= -180
+              && request.resource.data.lastLongitude <= 180
+              && request.resource.data.distanceUpdatedAt == request.time
+            )
+            ||
+            (
+              resource.data.status == 'accepted'
               && request.resource.data.status == 'ongoing'
               && request.resource.data.diff(resource.data).affectedKeys()
                   .hasOnly([
