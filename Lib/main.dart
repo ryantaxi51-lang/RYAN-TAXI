@@ -1436,6 +1436,7 @@ class DriverHomeScreen extends StatefulWidget {
 class _DriverHomeScreenState extends State<DriverHomeScreen> {
   bool online = false;
   bool loading = false;
+  bool sendingSos = false;
   StreamSubscription<Position>? positionSubscription;
 
   DatabaseReference get locationRef =>
@@ -1549,6 +1550,70 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(text)),
     );
+  }
+
+  Future<void> sendDriverSos() async {
+    if (sendingSos) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: card,
+        title: const Text('GARGAAR DEGDEG AH'),
+        content: const Text(
+          'Ma hubtaa inaad SOS u dirayso maamulka RYAN TAXI? '
+          'Goobtaada GPS-ka iyo lambarkaaga ayaa lala wadaagayaa maamulka.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('JOOJI'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('DIR SOS'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => sendingSos = true);
+    try {
+      if (!await checkLocationPermission()) {
+        throw Exception('Daar GPS-ka si goobtaada loogu diro maamulka.');
+      }
+      final profile = await db.collection('drivers').doc(widget.driverId).get()
+          .timeout(const Duration(seconds: 10));
+      if (!profile.exists || profile.data() == null) {
+        throw Exception('Xogta darawalka lama helin.');
+      }
+      final driver = profile.data()!;
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 12),
+        ),
+      ).timeout(const Duration(seconds: 14));
+
+      await db.collection('safetyAlerts').add({
+        'passengerUid': widget.driverId,
+        'passengerPhone': driver['phone']?.toString() ?? '',
+        'driverId': widget.driverId,
+        'driverName': driver['name']?.toString() ?? 'Darawal RYAN TAXI',
+        'latitude': position.latitude,
+        'longitude': position.longitude,
+        'status': 'open',
+        'type': 'sos',
+        'createdAt': FieldValue.serverTimestamp(),
+      }).timeout(const Duration(seconds: 10));
+
+      showMessage('SOS waa la diray. Maamulka RYAN TAXI wuxuu helay goobtaada.');
+    } catch (e) {
+      showMessage('SOS lama diri karin: $e');
+    } finally {
+      if (mounted) setState(() => sendingSos = false);
+    }
   }
 
   Future<void> goOnline() async {
@@ -1895,6 +1960,33 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: sendingSos ? null : sendDriverSos,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.red.shade800,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                    ),
+                    icon: sendingSos
+                        ? const SizedBox(
+                            width: 18, height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.sos, size: 24),
+                    label: Text(
+                      sendingSos ? 'SOS WAA LA DIRAYAA...' : 'SOS - GARGAAR DEGDEG AH',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 DriverDailySummary(driverId: widget.driverId),
                 const SizedBox(height: 12),
                 DriverCommissionPanel(driverId: widget.driverId),
