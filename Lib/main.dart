@@ -1852,18 +1852,94 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
   }
 
   Future<void> respond(String tripId, String status) async {
+    if (actionLoading || status != 'accepted') return;
+    setState(() => actionLoading = true);
+    try {
+      final profile = await db.collection('drivers').doc(widget.driverId).get();
+      final driverData = profile.data() ?? <String, dynamic>{};
+      await db.collection('trips').doc(tripId).update({
+        'status': 'accepted',
+        'driverName': driverData['name']?.toString() ?? 'Darawal',
+        'driverPhone': driverData['phone']?.toString() ?? '',
+        'respondedAt': FieldValue.serverTimestamp(),
+      });
+      showMessage('Safarka waad aqbashay.');
+    } catch (e) {
+      showMessage('Jawaabta lama kaydin: $e');
+    } finally {
+      if (mounted) setState(() => actionLoading = false);
+    }
+  }
+
+  Future<void> forwardTrip(String tripId) async {
     if (actionLoading) return;
     setState(() => actionLoading = true);
     try {
-      await db.collection('trips').doc(tripId).update({
-        'status': status,
-        'respondedAt': FieldValue.serverTimestamp(),
+      final tripRef = db.collection('trips').doc(tripId);
+      final tripSnapshot = await tripRef.get();
+      final trip = tripSnapshot.data();
+      if (!tripSnapshot.exists || trip == null ||
+          trip['status'] != 'requested' ||
+          trip['driverId'] != widget.driverId) {
+        throw Exception('Dalabkan hadda adiga kuma xirna.');
+      }
+
+      final vehicleType = trip['vehicleType']?.toString() ?? '';
+      final pickupLat = (trip['pickupLatitude'] as num?)?.toDouble();
+      final pickupLng = (trip['pickupLongitude'] as num?)?.toDouble();
+      if ((vehicleType != 'taxi' && vehicleType != 'bajaj') ||
+          pickupLat == null || pickupLng == null) {
+        throw Exception('Xogta dalabka oo dhammaystiran lama helin.');
+      }
+
+      final forwardedIds = List<String>.from(
+        trip['forwardedDriverIds'] ?? const <String>[],
+      );
+      final excludedIds = <String>{...forwardedIds, widget.driverId};
+
+      final onlineSnapshot = await rtdb.ref('onlineDrivers').get();
+      final rawOnline = onlineSnapshot.value;
+      if (rawOnline is! Map) {
+        throw Exception('Darawal kale oo ONLINE ah hadda lama helin.');
+      }
+
+      String? nextDriverId;
+      double shortestDistance = double.infinity;
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      for (final entry in rawOnline.entries) {
+        final candidateId = entry.key.toString();
+        if (excludedIds.contains(candidateId) || entry.value is! Map) continue;
+        final candidate = Map<dynamic, dynamic>.from(entry.value as Map);
+        if (candidate['vehicleType']?.toString() != vehicleType) continue;
+        final lat = candidate['latitude'];
+        final lng = candidate['longitude'];
+        final updatedAt = candidate['updatedAt'];
+        if (lat is! num || lng is! num || updatedAt is! num) continue;
+        if (nowMs - updatedAt.toInt() > 120000) continue;
+
+        final distance = Geolocator.distanceBetween(
+          pickupLat, pickupLng, lat.toDouble(), lng.toDouble(),
+        );
+        if (distance < shortestDistance) {
+          shortestDistance = distance;
+          nextDriverId = candidateId;
+        }
+      }
+
+      if (nextDriverId == null) {
+        throw Exception('Darawal kale oo ${vehicleType == 'taxi' ? 'TAXI' : 'BAJAAJ'} ah oo ONLINE ah hadda lama helin. Dalabku weli adiga ayuu kuu yaallaa.');
+      }
+
+      await tripRef.update({
+        'driverId': nextDriverId,
+        'driverName': '',
+        'driverPhone': '',
+        'forwardedDriverIds': FieldValue.arrayUnion([widget.driverId]),
+        'forwardedAt': FieldValue.serverTimestamp(),
       });
-      showMessage(status == 'accepted'
-          ? 'Safarka waad aqbashay.'
-          : 'Dalabka waad diiday.');
+      showMessage('Dalabka waxaa loo gudbiyey darawal kale.');
     } catch (e) {
-      showMessage('Jawaabta lama kaydin: $e');
+      showMessage('Dalabka lama gudbin: $e');
     } finally {
       if (mounted) setState(() => actionLoading = false);
     }
@@ -2237,8 +2313,12 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: OutlinedButton(
-                              onPressed: actionLoading ? null : () => respond(doc.id, 'rejected'),
-                              child: const Text('DIID'),
+                              onPressed: actionLoading ? null : () => forwardTrip(doc.id),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                side: const BorderSide(color: green, width: 1.5),
+                              ),
+                              child: const Text('GUDBI'),
                             ),
                           ),
                         ],
