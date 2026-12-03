@@ -1879,6 +1879,7 @@ class DriverTripInbox extends StatefulWidget {
 class _DriverTripInboxState extends State<DriverTripInbox> {
   StreamSubscription<Position>? tripPositionSubscription;
   String? trackingTripId;
+  String? trackingMode;
   Position? lastPosition;
   bool updatingDistance = false;
   bool actionLoading = false;
@@ -2024,10 +2025,47 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
     }
   }
 
-  void beginTripTracking(String tripId) {
-    if (trackingTripId == tripId && tripPositionSubscription != null) return;
+  void beginApproachTracking(String tripId) {
+    if (trackingTripId == tripId &&
+        trackingMode == 'approach' &&
+        tripPositionSubscription != null) return;
     tripPositionSubscription?.cancel();
     trackingTripId = tripId;
+    trackingMode = 'approach';
+    tripPositionSubscription = Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 5,
+      ),
+    ).listen((position) async {
+      if (trackingTripId != tripId || position.accuracy > 50) return;
+      try {
+        final ref = db.collection('trips').doc(tripId);
+        final snap = await ref.get();
+        final data = snap.data();
+        if (!snap.exists || data == null ||
+            data['driverId'] != widget.driverId ||
+            data['status'] != 'accepted') return;
+        await ref.update({
+          'lastLatitude': position.latitude,
+          'lastLongitude': position.longitude,
+          'distanceUpdatedAt': FieldValue.serverTimestamp(),
+        });
+      } catch (_) {
+        // A later GPS point retries the live location update.
+      }
+    }, onError: (error) {
+      showMessage('GPS-ka marka rakaabka loo socdo: $error');
+    });
+  }
+
+  void beginTripTracking(String tripId) {
+    if (trackingTripId == tripId &&
+        trackingMode == 'trip' &&
+        tripPositionSubscription != null) return;
+    tripPositionSubscription?.cancel();
+    trackingTripId = tripId;
+    trackingMode = 'trip';
     tripPositionSubscription = Geolocator.getPositionStream(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.high,
@@ -2239,10 +2277,13 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
           d.data()['status'] == 'accepted').toList();
         if (activeTrip != null) {
           beginTripTracking(activeTrip.id);
+        } else if (acceptedTrips.isNotEmpty) {
+          beginApproachTracking(acceptedTrips.first.id);
         } else if (trackingTripId != null) {
           tripPositionSubscription?.cancel();
           tripPositionSubscription = null;
           trackingTripId = null;
+          trackingMode = null;
           lastPosition = null;
         }
 
@@ -2271,6 +2312,63 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                           label: const Text('WAC RAKAABKA'),
                         ),
                       const Text('La xiriir rakaabka oo ka heshiis meesha loo socdo ka hor bilowga safarka.'),
+                      if (doc.data()['pickupLatitude'] is num &&
+                          doc.data()['pickupLongitude'] is num) ...[
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          height: 190,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: Builder(builder: (context) {
+                              final tripData = doc.data();
+                              final pickup = LatLng(
+                                (tripData['pickupLatitude'] as num).toDouble(),
+                                (tripData['pickupLongitude'] as num).toDouble(),
+                              );
+                              final driverLat = (tripData['lastLatitude'] as num?)?.toDouble();
+                              final driverLng = (tripData['lastLongitude'] as num?)?.toDouble();
+                              final hasDriver = driverLat != null && driverLng != null;
+                              return FlutterMap(
+                                options: MapOptions(
+                                  initialCenter: hasDriver ? LatLng(driverLat!, driverLng!) : pickup,
+                                  initialZoom: 14,
+                                  minZoom: 10,
+                                  maxZoom: 18,
+                                ),
+                                children: [
+                                  TileLayer(
+                                    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                    userAgentPackageName: 'com.ryantaxi.ryan_taxi',
+                                  ),
+                                  MarkerLayer(markers: [
+                                    Marker(
+                                      point: pickup,
+                                      width: 42,
+                                      height: 42,
+                                      child: const Icon(Icons.person_pin_circle,
+                                        color: Colors.blue, size: 38),
+                                    ),
+                                    if (hasDriver)
+                                      Marker(
+                                        point: LatLng(driverLat!, driverLng!),
+                                        width: 42,
+                                        height: 42,
+                                        child: const Icon(Icons.local_taxi,
+                                          color: green, size: 34),
+                                      ),
+                                  ]),
+                                  RichAttributionWidget(
+                                    attributions: [
+                                      TextSourceAttribution('© OpenStreetMap contributors'),
+                                    ],
+                                  ),
+                                ],
+                              );
+                            }),
+                          ),
+                        ),
+                        const Text('Khariidadda rakaabka iyo goobtaada GPS way is cusboonaysiinayaan inta aad u socoto.'),
+                      ],
                       const SizedBox(height: 8),
                       ElevatedButton(
                         onPressed: actionLoading ? null : () => startTrip(doc.id),
