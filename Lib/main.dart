@@ -945,7 +945,72 @@ class PassengerTripStatus extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(label, textAlign: TextAlign.center),
-                if (status == 'accepted' || status == 'ongoing') ...[
+                if ((status == 'accepted' || status == 'ongoing') &&
+                    trip['pickupLatitude'] is num &&
+                    trip['pickupLongitude'] is num) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 210,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Builder(builder: (context) {
+                        final pickup = LatLng(
+                          (trip['pickupLatitude'] as num).toDouble(),
+                          (trip['pickupLongitude'] as num).toDouble(),
+                        );
+                        final driverLat = (trip['lastLatitude'] as num?)?.toDouble();
+                        final driverLng = (trip['lastLongitude'] as num?)?.toDouble();
+                        final hasDriverLocation = driverLat != null && driverLng != null;
+                        final driverPoint = hasDriverLocation
+                            ? LatLng(driverLat, driverLng)
+                            : pickup;
+                        return FlutterMap(
+                          options: MapOptions(
+                            initialCenter: driverPoint,
+                            initialZoom: 14,
+                            minZoom: 10,
+                            maxZoom: 18,
+                          ),
+                          children: [
+                            TileLayer(
+                              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                              userAgentPackageName: 'com.ryantaxi.ryan_taxi',
+                            ),
+                            MarkerLayer(markers: [
+                              Marker(
+                                point: pickup,
+                                width: 42,
+                                height: 42,
+                                child: const Icon(Icons.person_pin_circle,
+                                  color: Colors.blue, size: 38),
+                              ),
+                              if (hasDriverLocation)
+                                Marker(
+                                  point: driverPoint,
+                                  width: 42,
+                                  height: 42,
+                                  child: const Icon(Icons.local_taxi,
+                                    color: green, size: 34),
+                                ),
+                            ]),
+                            RichAttributionWidget(
+                              attributions: [
+                                TextSourceAttribution('© OpenStreetMap contributors'),
+                              ],
+                            ),
+                          ],
+                        );
+                      }),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    status == 'ongoing'
+                        ? 'Goobta darawalka iyo dhaqdhaqaaqiisa GPS ayaa la cusboonaysiinayaa.'
+                        : 'Goobta lagaa qaadayo ayaa khariidadda ka muuqata.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 12, color: Colors.white70),
+                  ),
                   const Divider(),
                   const Text('XOGTA DARAWALKA', style: TextStyle(fontWeight: FontWeight.bold, color: green)),
                   Text('Magaca: ${trip['driverName'] ?? 'Darawal'}'),
