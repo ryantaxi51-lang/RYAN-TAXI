@@ -2,9 +2,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function isAdmin() { return signedIn() && request.auth.uid == "hXMwa0PlTSZ5Bea29qacQHRBdMc2"; }
+    function isAdmin() {
+      return signedIn() && request.auth.uid == "hXMwa0PlTSZ5Bea29qacQHRBdMc2";
+    }
+
     match /drivers/{uid} {
-      // Driver accounts and profiles are created only by the trusted Cloud Function/Admin SDK.
+      // Driver accounts and profiles are created only by the trusted Admin SDK.
       allow create: if isAdmin();
       allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
       allow update: if isAdmin() || (signedIn() && request.auth.uid == uid
@@ -12,27 +15,49 @@ service cloud.firestore {
         && request.resource.data.status == resource.data.status);
       allow delete: if isAdmin();
     }
+
     match /passengers/{uid} {
       allow create, read, update: if isAdmin() || (signedIn() && request.auth.uid == uid);
       allow delete: if isAdmin();
     }
-    match /settings/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
-    match /notices/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
+
+    match /settings/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+    match /notices/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
     match /trips/{id} {
+      // Passenger request schema matches the fields written by CustomerDashboard.
       allow create: if signedIn()
         && request.resource.data.passengerUid == request.auth.uid
         && request.resource.data.status == 'requested'
         && request.resource.data.keys().hasOnly([
-          'passengerUid','passengerPhone','driverId','driverName',
-          'pickupLatitude','pickupLongitude',
-          'destinationLatitude','destinationLongitude',
-          'status','requestedAt'
+          'passengerUid', 'passengerName', 'passengerPhone',
+          'driverId', 'driverName', 'driverPhone', 'vehicleType',
+          'pickupScheduledAt', 'pickupLatitude', 'pickupLongitude',
+          'status', 'requestedAt'
         ])
+        && request.resource.data.passengerName is string
+        && request.resource.data.passengerPhone is string
+        && request.resource.data.driverId is string
+        && request.resource.data.driverName is string
+        && request.resource.data.driverPhone is string
+        && request.resource.data.vehicleType in ['taxi', 'bajaj']
         && request.resource.data.pickupLatitude is number
+        && request.resource.data.pickupLatitude >= -90
+        && request.resource.data.pickupLatitude <= 90
         && request.resource.data.pickupLongitude is number
-        && request.resource.data.destinationLatitude is number
-        && request.resource.data.destinationLongitude is number
-        && request.resource.data.requestedAt == request.time;
+        && request.resource.data.pickupLongitude >= -180
+        && request.resource.data.pickupLongitude <= 180
+        && (request.resource.data.get('pickupScheduledAt', null) == null
+          || request.resource.data.pickupScheduledAt is timestamp)
+        && request.resource.data.requestedAt == request.time
+        && get(/databases/$(database)/documents/drivers/$(request.resource.data.driverId)).data.status == 'approved'
+        && get(/databases/$(database)/documents/drivers/$(request.resource.data.driverId)).data.online == true;
 
       allow read: if isAdmin()
         || (signedIn() && resource.data.passengerUid == request.auth.uid)
@@ -44,11 +69,11 @@ service cloud.firestore {
           && (
             (
               resource.data.status == 'requested'
-              && request.resource.data.status in ['accepted','rejected']
+              && request.resource.data.status in ['accepted', 'rejected']
               && (request.resource.data.status == 'rejected'
                 || get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.commissionHold != true)
               && request.resource.data.diff(resource.data).affectedKeys()
-                  .hasOnly(['status','respondedAt'])
+                  .hasOnly(['status', 'respondedAt'])
               && request.resource.data.respondedAt == request.time
             )
             ||
@@ -57,8 +82,8 @@ service cloud.firestore {
               && request.resource.data.status == 'ongoing'
               && request.resource.data.diff(resource.data).affectedKeys()
                   .hasOnly([
-                    'status','startedAt','startLatitude','startLongitude',
-                    'lastLatitude','lastLongitude','distanceMeters',
+                    'status', 'startedAt', 'startLatitude', 'startLongitude',
+                    'lastLatitude', 'lastLongitude', 'distanceMeters',
                     'distanceUpdatedAt'
                   ])
               && request.resource.data.startedAt == request.time
@@ -73,7 +98,7 @@ service cloud.firestore {
               && request.resource.data.status == 'ongoing'
               && request.resource.data.diff(resource.data).affectedKeys()
                   .hasOnly([
-                    'distanceMeters','lastLatitude','lastLongitude',
+                    'distanceMeters', 'lastLatitude', 'lastLongitude',
                     'distanceUpdatedAt'
                   ])
               && request.resource.data.distanceMeters is number
@@ -86,8 +111,8 @@ service cloud.firestore {
               && request.resource.data.status == 'completed'
               && request.resource.data.diff(resource.data).affectedKeys()
                   .hasOnly([
-                    'status','endedAt','distanceMeters','finalLatitude',
-                    'finalLongitude','farePerKm','fareSLSH','pointsEarned'
+                    'status', 'endedAt', 'distanceMeters', 'finalLatitude',
+                    'finalLongitude', 'farePerKm', 'fareSLSH', 'pointsEarned'
                   ])
               && request.resource.data.endedAt == request.time
               && request.resource.data.distanceMeters is number
@@ -103,14 +128,14 @@ service cloud.firestore {
 
       allow delete: if isAdmin();
     }
+
     match /driverCommissions/{commissionId} {
       allow read: if isAdmin()
         || (signedIn() && resource.data.driverId == request.auth.uid);
       allow create, update, delete: if isAdmin();
     }
+
     match /safetyAlerts/{alertId} {
-      // Rakaabku wuxuu abuuri karaa digniin isaga u gaar ah.
-      // Akhriska iyo maamulidda digniinaha waxaa leh Admin-ka oo keliya.
       allow create: if signedIn()
         && request.resource.data.passengerUid == request.auth.uid
         && request.resource.data.status == 'open'
@@ -123,11 +148,14 @@ service cloud.firestore {
         && request.resource.data.longitude <= 180
         && request.resource.data.createdAt == request.time
         && request.resource.data.keys().hasOnly([
-          'passengerUid','passengerPhone','tripId','driverId',
-          'driverName','latitude','longitude','status','type','createdAt'
+          'passengerUid', 'passengerPhone', 'tripId', 'driverId',
+          'driverName', 'latitude', 'longitude', 'status', 'type', 'createdAt'
         ]);
       allow read, update, delete: if isAdmin();
     }
-    match /{document=**} { allow read, write: if isAdmin(); }
+
+    match /{document=**} {
+      allow read, write: if isAdmin();
+    }
   }
 }
