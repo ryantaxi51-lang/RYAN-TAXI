@@ -2001,6 +2001,17 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
               data['status'] != 'ongoing') return;
           final oldDistance =
               (data['distanceMeters'] as num?)?.toDouble() ?? 0;
+          // During paid waiting, keep the latest GPS point but freeze
+          // billable distance so the passenger is not charged for waiting.
+          if (data['waitingStatus'] == 'active') {
+            transaction.update(ref, {
+              'distanceMeters': oldDistance,
+              'lastLatitude': position.latitude,
+              'lastLongitude': position.longitude,
+              'distanceUpdatedAt': FieldValue.serverTimestamp(),
+            });
+            return;
+          }
           transaction.update(ref, {
             'distanceMeters': oldDistance + segment,
             'lastLatitude': position.latitude,
@@ -3492,11 +3503,13 @@ class FareSettings extends StatefulWidget {
 class _FareSettingsState extends State<FareSettings> {
   final controller = TextEditingController();
   final pointsController = TextEditingController();
+  final waitingController = TextEditingController();
   bool loading = false;
 
   Future<void> saveFare() async {
     final value = num.tryParse(controller.text.trim());
     final pointsRate = num.tryParse(pointsController.text.trim());
+    final waitingRate = num.tryParse(waitingController.text.trim());
 
     if (value == null || value <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -3510,18 +3523,26 @@ class _FareSettingsState extends State<FareSettings> {
       );
       return;
     }
+    if (waitingRate == null || waitingRate < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Geli qiime sax ah halkii daqiiqo ee sugitaanka.')),
+      );
+      return;
+    }
 
     setState(() => loading = true);
     try {
       await db.collection('settings').doc('app').set({
         'farePerKm': value,
         'pointsPerKm': pointsRate,
+        'waitingPerMinute': waitingRate,
         'updatedAt': FieldValue.serverTimestamp(),
         'updatedBy': auth.currentUser?.uid,
       }, SetOptions(merge: true));
 
       controller.clear();
       pointsController.clear();
+      waitingController.clear();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Qiimaha iyo dhibcaha waa la kaydiyey.')),
@@ -3542,6 +3563,7 @@ class _FareSettingsState extends State<FareSettings> {
   void dispose() {
     controller.dispose();
     pointsController.dispose();
+    waitingController.dispose();
     super.dispose();
   }
 
@@ -3560,6 +3582,7 @@ class _FareSettingsState extends State<FareSettings> {
                 final settings = snapshot.data?.data() ?? {};
                 final value = settings['farePerKm'];
                 final points = settings['pointsPerKm'];
+                final waiting = settings['waitingPerMinute'];
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -3568,6 +3591,7 @@ class _FareSettingsState extends State<FareSettings> {
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     Text('Dhibcaha hadda: ${(points is num ? points : 1.76).toStringAsFixed(2)} / KM'),
+                    Text('Sugitaanka hadda: ${money(waiting is num ? waiting : 500)} / daqiiqo'),
                   ],
                 );
               },
@@ -3591,13 +3615,22 @@ class _FareSettingsState extends State<FareSettings> {
               ),
             ),
             const SizedBox(height: 10),
+            TextField(
+              controller: waitingController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Qiimaha sugitaanka halkii daqiiqo (SLSH)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
                 onPressed: loading ? null : saveFare,
                 child: loading
                     ? const CircularProgressIndicator()
-                    : const Text('KAYDI QIIMAHA IYO Dhibcaha'),
+                    : const Text('KAYDI DHAMMAAN QIIMAYAASHA'),
               ),
             ),
           ],
