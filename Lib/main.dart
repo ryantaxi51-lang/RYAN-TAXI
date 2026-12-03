@@ -31,6 +31,38 @@ const double farePerKm = 7000;
 // Xarunta Hargeysa
 const LatLng hargeisaCenter = LatLng(9.5624, 44.0770);
 
+const defaultServiceAreas = <Map<String, dynamic>>[
+  {'id': 'hargeisa', 'name': 'Hargeysa', 'centerLat': 9.5624, 'centerLng': 44.0770, 'radiusKm': 35.0},
+  {'id': 'burco', 'name': 'Burco', 'centerLat': 9.5220, 'centerLng': 45.5330, 'radiusKm': 25.0},
+  {'id': 'berbera', 'name': 'Berbera', 'centerLat': 10.4396, 'centerLng': 45.0140, 'radiusKm': 25.0},
+  {'id': 'boorama', 'name': 'Boorama', 'centerLat': 9.9330, 'centerLng': 43.1830, 'radiusKm': 20.0},
+  {'id': 'ceerigaabo', 'name': 'Ceerigaabo', 'centerLat': 10.6160, 'centerLng': 47.3670, 'radiusKm': 20.0},
+  {'id': 'gebiley', 'name': 'Gebiley', 'centerLat': 9.7160, 'centerLng': 43.6170, 'radiusKm': 20.0},
+];
+
+Future<Map<String, dynamic>?> findServiceArea(double latitude, double longitude) async {
+  final snapshot = await db.collection('serviceAreas')
+      .where('enabled', isEqualTo: true).get();
+  Map<String, dynamic>? selected;
+  double nearest = double.infinity;
+  for (final doc in snapshot.docs) {
+    final data = doc.data();
+    final lat = data['centerLat'];
+    final lng = data['centerLng'];
+    final radius = data['radiusKm'];
+    if (lat is! num || lng is! num || radius is! num) continue;
+    final distance = Geolocator.distanceBetween(
+      latitude, longitude, lat.toDouble(), lng.toDouble(),
+    ) / 1000;
+    if (distance <= radius.toDouble() && distance < nearest) {
+      nearest = distance;
+      selected = {'id': doc.id, 'name': data['name']?.toString() ?? doc.id};
+    }
+  }
+  return selected;
+}
+
+
 final db = FirebaseFirestore.instance;
 final auth = FirebaseAuth.instance;
 final rtdb = FirebaseDatabase.instance;
@@ -371,6 +403,8 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   String? nearestDriverId;
   String selectedVehicle = 'taxi';
   DateTime? scheduledPickupAt;
+  String? passengerCityId;
+  String? passengerCityName;
 
   Future<void> choosePickupTime() async {
     final choice = await showModalBottomSheet<String>(
@@ -542,6 +576,17 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       });
 
       mapController.move(passengerLocation!, 15);
+      try {
+        final area = await findServiceArea(position.latitude, position.longitude);
+        if (mounted) {
+          setState(() {
+            passengerCityId = area?['id']?.toString();
+            passengerCityName = area?['name']?.toString();
+          });
+        }
+      } catch (_) {
+        if (mounted) setState(() { passengerCityId = null; passengerCityName = null; });
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -558,6 +603,13 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     if (passengerLocation == null) await getPassengerLocation();
     if (passengerLocation == null) return;
 
+    if (passengerCityId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Goobtaadu kuma jirto magaalo adeegga RYAN TAXI ka furan yahay.')),
+      );
+      return;
+    }
+
     if (onlineDrivers.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Hadda ma jiro darawal ONLINE ah.')),
@@ -571,6 +623,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       double shortestDistance = double.infinity;
       for (final entry in onlineDrivers.entries) {
         if (entry.value['vehicleType']?.toString() != selectedVehicle) continue;
+        if (entry.value['cityId']?.toString() != passengerCityId) continue;
         final lat = (entry.value['latitude'] as num).toDouble();
         final lng = (entry.value['longitude'] as num).toDouble();
         final distance = Geolocator.distanceBetween(
@@ -611,7 +664,8 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       final driverData = driverDoc.data();
       if (!driverDoc.exists || driverData == null ||
           driverData['status'] != 'approved' || driverData['online'] != true ||
-          driverData['vehicleType']?.toString() != selectedVehicle) {
+          driverData['vehicleType']?.toString() != selectedVehicle ||
+          driverData['cityId']?.toString() != passengerCityId) {
         throw Exception('Darawalkii waa offline noqday. Mar kale isku day.');
       }
       final driverName = driverData['name']?.toString() ?? 'Darawal';
@@ -625,6 +679,8 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
         'driverName': driverName,
         'driverPhone': driverPhone,
         'vehicleType': selectedVehicle,
+        'cityId': passengerCityId,
+        'cityName': passengerCityName,
         'pickupScheduledAt': scheduledPickupAt == null
             ? null
             : Timestamp.fromDate(scheduledPickupAt!),
@@ -1391,7 +1447,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       }
 
       final vehicleType = data['vehicleType']?.toString();
-      if (vehicleType != 'taxi' && vehicleType != 'bajaj') return;
+      final cityId = data['cityId']?.toString() ?? '';
+      if ((vehicleType != 'taxi' && vehicleType != 'bajaj') || cityId.isEmpty) return;
+      final areaDoc = await db.collection('serviceAreas').doc(cityId).get();
+      if (!areaDoc.exists || areaDoc.data()?['enabled'] != true) return;
 
       final presence = await locationRef.get()
           .timeout(const Duration(seconds: 8));
@@ -1408,7 +1467,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       final isFresh = updatedAt is num &&
           DateTime.now().millisecondsSinceEpoch - updatedAt.toInt() <= 120000;
       final correctVehicle = presenceData['vehicleType']?.toString() == vehicleType;
-      if (!isFresh || !correctVehicle) {
+      final correctCity = presenceData['cityId']?.toString() == cityId;
+      if (!isFresh || !correctVehicle || !correctCity) {
         await locationRef.remove().timeout(const Duration(seconds: 5));
         await db.collection('drivers').doc(widget.driverId).update({
           'online': false,
@@ -1422,7 +1482,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       }
       if (!mounted) return;
       setState(() => online = true);
-      _startPositionUpdates(vehicleType!);
+      _startPositionUpdates(vehicleType!, cityId);
       showMessage('Xaaladdaadii ONLINE waa la soo celiyey.');
     } catch (e) {
       // Do not silently overwrite server state when the network is unavailable.
@@ -1430,7 +1490,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     }
   }
 
-  void _startPositionUpdates(String vehicleType) {
+  void _startPositionUpdates(String vehicleType, String cityId) {
     positionSubscription?.cancel();
     positionSubscription = Geolocator.getPositionStream(
       locationSettings: const LocationSettings(
@@ -1444,6 +1504,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           'latitude': position.latitude,
           'longitude': position.longitude,
           'vehicleType': vehicleType,
+          'cityId': cityId,
           'updatedAt': ServerValue.timestamp,
         }).timeout(const Duration(seconds: 8));
       } catch (_) {}
@@ -1500,6 +1561,14 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       if (driverVehicleType != 'taxi' && driverVehicleType != 'bajaj') {
         throw Exception('Nooca gaariga akoonkaaga laguma darin. Maamulka ha kuu doorto TAXI ama BAJAAJ.');
       }
+      final driverCityId = driverProfile.data()?['cityId']?.toString() ?? '';
+      if (driverCityId.isEmpty) {
+        throw Exception('Magaalada laguu xilsaaray maqan tahay. La xiriir maamulka.');
+      }
+      final serviceArea = await db.collection('serviceAreas').doc(driverCityId).get();
+      if (!serviceArea.exists || serviceArea.data()?['enabled'] != true) {
+        throw Exception('Magaaladaada hadda adeegga RYAN TAXI kama furna.');
+      }
 
       stage = 'hubinta GPS-ka';
       if (!await checkLocationPermission()) return;
@@ -1524,6 +1593,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         'latitude': position.latitude,
         'longitude': position.longitude,
         'vehicleType': driverVehicleType,
+        'cityId': driverCityId,
         'updatedAt': ServerValue.timestamp,
       }).timeout(const Duration(seconds: 8));
 
@@ -1533,7 +1603,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       }).timeout(const Duration(seconds: 8));
 
       if (mounted) setState(() => online = true);
-      _startPositionUpdates(driverVehicleType!);
+      _startPositionUpdates(driverVehicleType!, driverCityId);
       showMessage('Waxaad hadda tahay ONLINE.');
     } catch (e) {
       // Nadiifin gaaban; fashilkeedu ma xannibayo shaashadda.
@@ -2065,6 +2135,7 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
         if (excludedIds.contains(candidateId) || entry.value is! Map) continue;
         final candidate = Map<dynamic, dynamic>.from(entry.value as Map);
         if (candidate['vehicleType']?.toString() != vehicleType) continue;
+        if (candidate['cityId']?.toString() != trip['cityId']?.toString()) continue;
         final lat = candidate['latitude'];
         final lng = candidate['longitude'];
         final updatedAt = candidate['updatedAt'];
@@ -2821,6 +2892,7 @@ class _AddDriverFormState extends State<AddDriverForm> {
   final vehicle = TextEditingController();
   final plate = TextEditingController();
   String selectedDriverVehicleType = 'taxi';
+  String selectedDriverCityId = 'hargeisa';
   bool loading = false;
 
   void message(String value) {
@@ -2888,6 +2960,8 @@ class _AddDriverFormState extends State<AddDriverForm> {
         'authEmail': loginEmail,
         'vehicle': car,
         'vehicleType': selectedDriverVehicleType,
+        'cityId': selectedDriverCityId,
+        'cityName': defaultServiceAreas.firstWhere((c) => c['id'] == selectedDriverCityId)['name'],
         'plate': carPlate,
         'status': 'approved',
         'online': false,
@@ -3014,6 +3088,22 @@ class _AddDriverFormState extends State<AddDriverForm> {
               ],
               onChanged: loading ? null : (value) {
                 if (value != null) setState(() => selectedDriverVehicleType = value);
+              },
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              value: selectedDriverCityId,
+              decoration: const InputDecoration(
+                labelText: 'MAGAALADA DARAWALKA',
+                prefixIcon: Icon(Icons.location_city),
+                border: OutlineInputBorder(),
+              ),
+              items: defaultServiceAreas.map((city) => DropdownMenuItem<String>(
+                value: city['id'].toString(),
+                child: Text(city['name'].toString()),
+              )).toList(),
+              onChanged: loading ? null : (value) {
+                if (value != null) setState(() => selectedDriverCityId = value);
               },
             ),
             const SizedBox(height: 12),
@@ -3244,6 +3334,102 @@ class AdminLiveMap extends StatelessWidget {
   }
 }
 
+
+class ServiceAreasAdminPanel extends StatefulWidget {
+  const ServiceAreasAdminPanel({super.key});
+  @override
+  State<ServiceAreasAdminPanel> createState() => _ServiceAreasAdminPanelState();
+}
+
+class _ServiceAreasAdminPanelState extends State<ServiceAreasAdminPanel> {
+  bool seeding = false;
+
+  @override
+  void initState() {
+    super.initState();
+    seedDefaults();
+  }
+
+  Future<void> seedDefaults() async {
+    if (auth.currentUser?.uid != adminUid || seeding) return;
+    seeding = true;
+    try {
+      for (final city in defaultServiceAreas) {
+        final ref = db.collection('serviceAreas').doc(city['id'].toString());
+        final existing = await ref.get();
+        if (!existing.exists) {
+          await ref.set({
+            ...city,
+            'enabled': true,
+            'createdAt': FieldValue.serverTimestamp(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Magaalooyinka lama diyaarin: $e')),
+        );
+      }
+    } finally {
+      seeding = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      color: card,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: db.collection('serviceAreas').snapshots(),
+          builder: (context, snapshot) {
+            final docs = snapshot.data?.docs ?? [];
+            if (snapshot.hasError) return Text('Magaalooyinka lama akhrin karo: \${snapshot.error}');
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Fur ama xir adeegga magaalo kasta. Darawalka iyo rakaabku waa inay isku magaalo ku jiraan.',
+                  style: TextStyle(color: Colors.white70)),
+                const SizedBox(height: 10),
+                if (snapshot.connectionState == ConnectionState.waiting && docs.isEmpty)
+                  const LinearProgressIndicator(),
+                ...docs.map((doc) {
+                  final data = doc.data();
+                  return SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(data['name']?.toString() ?? doc.id),
+                    subtitle: Text('Xadka adeegga: \${data['radiusKm'] ?? '—'} km'),
+                    value: data['enabled'] == true,
+                    activeColor: green,
+                    onChanged: (value) async {
+                      try {
+                        await doc.reference.update({
+                          'enabled': value,
+                          'updatedAt': FieldValue.serverTimestamp(),
+                        });
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Isbeddelka lama kaydin: $e')),
+                          );
+                        }
+                      }
+                    },
+                  );
+                }),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+
 // ADMIN DASHBOARD
 class AdminDashboard extends StatelessWidget {
   const AdminDashboard({super.key});
@@ -3454,6 +3640,9 @@ class AdminDashboard extends StatelessWidget {
                           ],
                         ),
                       ),
+                      const SizedBox(height: 22),
+                      const SectionTitle('MAGAALOOYINKA ADEEGGA'),
+                      const ServiceAreasAdminPanel(),
                       const SizedBox(height: 22),
                       const SectionTitle('KHARIIDADDA DARAWALLADA'),
                       const AdminLiveMap(),
@@ -3833,6 +4022,39 @@ class DriverAdminCard extends StatelessWidget {
             Text('Telefoon: ${data['phone'] ?? '—'}'),
             Text('Gaadhi: ${data['vehicle'] ?? '—'}'),
             Text('Taariko: ${data['plate'] ?? '—'}'),
+            DropdownButtonFormField<String>(
+              value: defaultServiceAreas.any((c) => c['id'] == data['cityId'])
+                  ? data['cityId']?.toString() : null,
+              decoration: const InputDecoration(
+                labelText: 'MAGAALADA DARAWALKA',
+                border: OutlineInputBorder(),
+              ),
+              items: defaultServiceAreas.map((city) => DropdownMenuItem<String>(
+                value: city['id'].toString(),
+                child: Text(city['name'].toString()),
+              )).toList(),
+              onChanged: auth.currentUser?.uid != adminUid ? null : (value) async {
+                if (value == null) return;
+                final city = defaultServiceAreas.firstWhere((c) => c['id'] == value);
+                try {
+                  await db.collection('drivers').doc(id).update({
+                    'cityId': value, 'cityName': city['name'], 'online': false,
+                  });
+                  await rtdb.ref('onlineDrivers/$id').remove();
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Darawalka waxaa loo xilsaaray ${city['name']}')),
+                    );
+                  }
+                } catch (e) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Magaalada lama beddelin: $e')),
+                    );
+                  }
+                }
+              },
+            ),
             const SizedBox(height: 6),
             Text('Xaalad: $status'),
 
