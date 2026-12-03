@@ -3401,7 +3401,7 @@ class _ServiceAreasAdminPanelState extends State<ServiceAreasAdminPanel> {
                   return SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(data['name']?.toString() ?? doc.id),
-                    subtitle: Text('Xadka adeegga: \${data['radiusKm'] ?? '—'} km'),
+                    subtitle: Text('Xadka adeegga: ${data['radiusKm'] ?? '—'} km'),
                     value: data['enabled'] == true,
                     activeColor: green,
                     onChanged: (value) async {
