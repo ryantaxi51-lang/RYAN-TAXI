@@ -3547,329 +3547,306 @@ class _ServiceAreasAdminPanelState extends State<ServiceAreasAdminPanel> {
 
 
 // ADMIN DASHBOARD
-class AdminDashboard extends StatelessWidget {
+class AdminDashboard extends StatefulWidget {
   const AdminDashboard({super.key});
+  @override
+  State<AdminDashboard> createState() => _AdminDashboardState();
+}
+
+class _AdminDashboardState extends State<AdminDashboard> {
+  int selected = 0;
+  static const items = <_AdminNavItem>[
+    _AdminNavItem('Dulmar guud', Icons.dashboard_rounded),
+    _AdminNavItem('Darawallada', Icons.directions_car_rounded),
+    _AdminNavItem('Rakaabka', Icons.people_alt_rounded),
+    _AdminNavItem('Safarrada', Icons.route_rounded),
+    _AdminNavItem('Khariidadda', Icons.map_rounded),
+    _AdminNavItem('Gurmadka SOS', Icons.sos_rounded),
+    _AdminNavItem('Magaalooyinka', Icons.location_city_rounded),
+    _AdminNavItem('Qiimaha safarka', Icons.payments_rounded),
+    _AdminNavItem('Komishanka', Icons.account_balance_wallet_rounded),
+    _AdminNavItem('Ogeysiisyada', Icons.campaign_rounded),
+  ];
 
   Future<void> logout(BuildContext context) async {
     await auth.signOut();
     if (!context.mounted) return;
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (_) => const PhoneLoginScreen()),
-      (_) => false,
+    Navigator.pushAndRemoveUntil(context,
+      MaterialPageRoute(builder: (_) => const PhoneLoginScreen()), (_) => false);
+  }
+
+  void choose(int index, {bool close = false}) {
+    setState(() => selected = index);
+    if (close && Navigator.of(context).canPop()) Navigator.of(context).pop();
+  }
+
+  Widget sidebar({required bool drawer}) {
+    return Container(
+      width: 245,
+      color: const Color(0xFF101C2B),
+      child: SafeArea(
+        child: Column(children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(18, 22, 18, 24),
+            child: Row(children: [
+              CircleAvatar(radius: 22, backgroundColor: Color(0x263FAE61),
+                child: Icon(Icons.local_taxi, color: green, size: 25)),
+              SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('RYAN TAXI', style: TextStyle(color: Colors.white,
+                    fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                  SizedBox(height: 3),
+                  Text('ADMIN CONTROL PANEL', style: TextStyle(
+                    color: Colors.white54, fontSize: 9, letterSpacing: 1)),
+                ])),
+            ]),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(18, 0, 18, 10),
+            child: Align(alignment: Alignment.centerLeft,
+              child: Text('MAAMULKA', style: TextStyle(color: Colors.white38,
+                fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.4))),
+          ),
+          Expanded(child: ListView.builder(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            itemCount: items.length,
+            itemBuilder: (context, index) {
+              final active = selected == index;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => choose(index, close: drawer),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+                    decoration: BoxDecoration(
+                      color: active ? green.withOpacity(0.16) : Colors.transparent,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: active ? green.withOpacity(0.35) : Colors.transparent),
+                    ),
+                    child: Row(children: [
+                      Icon(items[index].icon, size: 19, color: active ? green : Colors.white60),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text(items[index].title, style: TextStyle(
+                        color: active ? Colors.white : Colors.white70,
+                        fontSize: 13, fontWeight: active ? FontWeight.w800 : FontWeight.w500))),
+                      if (active) const Icon(Icons.chevron_right, color: green, size: 18),
+                    ]),
+                  ),
+                ),
+              );
+            },
+          )),
+          const Divider(color: Colors.white12, height: 1),
+          ListTile(
+            leading: const Icon(Icons.logout, color: Color(0xFFFF8585)),
+            title: const Text('Ka bax maamulka', style: TextStyle(color: Color(0xFFFF9999), fontSize: 13)),
+            onTap: () => logout(context),
+          ),
+        ]),
+      ),
     );
   }
 
-  Widget _adminHeader() {
+  Widget pageHeader() {
     return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF183B36), Color(0xFF101C2B)],
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+      decoration: const BoxDecoration(color: Color(0xFF101C2B),
+        border: Border(bottom: BorderSide(color: Colors.white10))),
+      child: Row(children: [
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(items[selected].title.toUpperCase(), style: const TextStyle(
+            color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          const SizedBox(height: 4),
+          const Text('RYAN TAXI  /  MAAMULKA', style: TextStyle(
+            color: Colors.white54, fontSize: 10, letterSpacing: 1)),
+        ])),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(color: green.withOpacity(0.12),
+            borderRadius: BorderRadius.circular(20), border: Border.all(color: green.withOpacity(0.3))),
+          child: const Row(children: [
+            Icon(Icons.circle, color: green, size: 7), SizedBox(width: 7),
+            Text('LIVE SYSTEM', style: TextStyle(color: green, fontSize: 10, fontWeight: FontWeight.w800)),
+          ]),
         ),
-        border: Border.all(color: green.withOpacity(0.35)),
+      ]),
+    );
+  }
+
+  Widget panel(String title, Widget child) => Container(
+    width: double.infinity, padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(color: const Color(0xFF142235),
+      borderRadius: BorderRadius.circular(15), border: Border.all(color: Colors.white10)),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
+      const SizedBox(height: 13), child,
+    ]),
+  );
+
+  Widget overview(List<QueryDocumentSnapshot<Map<String, dynamic>>> drivers,
+      List<QueryDocumentSnapshot<Map<String, dynamic>>> trips,
+      List<QueryDocumentSnapshot<Map<String, dynamic>>> passengers,
+      int pending, int online, double width) {
+    final cols = width >= 650 ? 4 : 2;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Container(
+        padding: const EdgeInsets.all(22),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(17),
+          gradient: const LinearGradient(colors: [Color(0xFF183B36), Color(0xFF101C2B)]),
+          border: Border.all(color: green.withOpacity(0.3))),
+        child: const Row(children: [
+          Icon(Icons.admin_panel_settings, color: green, size: 38), SizedBox(width: 14),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('CONTROL CENTER', style: TextStyle(color: Colors.white70, fontSize: 10, letterSpacing: 1.4)),
+            SizedBox(height: 5),
+            Text('KU SOO DHAWOOW MAAMULE', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900)),
+            SizedBox(height: 4),
+            Text('Maamul guud ee adeegga RYAN TAXI', style: TextStyle(color: Colors.white70, fontSize: 12)),
+          ])),
+          Icon(Icons.verified_user, color: green, size: 23),
+        ]),
       ),
-      child: Row(
+      const SizedBox(height: 20),
+      const Text('TUSMADA NIDAAMKA', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 1)),
+      const SizedBox(height: 12),
+      GridView.count(
+        crossAxisCount: cols, crossAxisSpacing: 12, mainAxisSpacing: 12,
+        shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+        childAspectRatio: width >= 650 ? 1.9 : 1.55,
         children: [
-          Container(
-            width: 54,
-            height: 54,
-            decoration: BoxDecoration(
-              color: green.withOpacity(0.16),
-              borderRadius: BorderRadius.circular(17),
-            ),
-            child: const Icon(Icons.admin_panel_settings,
-                color: green, size: 30),
-          ),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('CONTROL CENTER',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 11,
-                      letterSpacing: 1.5,
-                      fontWeight: FontWeight.w700,
-                    )),
-                SizedBox(height: 5),
-                Text('KU SOO DHAWOOW MAAMULE',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                    )),
-                SizedBox(height: 3),
-                Text('Maamul guud ee RYAN TAXI',
-                    style: TextStyle(color: Colors.white70, fontSize: 12)),
-              ],
-            ),
-          ),
-          const Icon(Icons.verified_user, color: green, size: 22),
+          StatCard(title: 'Darawallada', value: drivers.length.toString(), icon: Icons.directions_car),
+          StatCard(title: 'Sugaya ansixinta', value: pending.toString(), icon: Icons.pending_actions),
+          StatCard(title: 'Rakaabka', value: passengers.length.toString(), icon: Icons.people_alt),
+          StatCard(title: 'Safarrada', value: trips.length.toString(), icon: Icons.route),
         ],
       ),
-    );
+      const SizedBox(height: 14),
+      panel('Xaaladda darawallada', Row(children: [
+        const Icon(Icons.wifi_tethering, color: green), const SizedBox(width: 10),
+        const Expanded(child: Text('Darawallo hadda ONLINE ah', style: TextStyle(color: Colors.white70))),
+        Text(online.toString(), style: const TextStyle(color: green, fontSize: 22, fontWeight: FontWeight.w900)),
+      ])),
+      const SizedBox(height: 16),
+      panel('HAWLAHA MAAMULKA', Wrap(spacing: 8, runSpacing: 8,
+        children: List.generate(items.length - 1, (i) => ActionChip(
+          avatar: Icon(items[i + 1].icon, size: 17, color: green),
+          label: Text(items[i + 1].title),
+          backgroundColor: const Color(0xFF203247),
+          labelStyle: const TextStyle(color: Colors.white),
+          side: const BorderSide(color: Colors.white12),
+          onPressed: () => choose(i + 1),
+        )),
+      )),
+    ]);
+  }
+
+  Widget section(List<QueryDocumentSnapshot<Map<String, dynamic>>> drivers,
+      List<QueryDocumentSnapshot<Map<String, dynamic>>> trips,
+      List<QueryDocumentSnapshot<Map<String, dynamic>>> passengers) {
+    switch (selected) {
+      case 1:
+        return Column(children: [
+          panel('DIIWAANGELI DARAWAL', const AddDriverForm()),
+          const SizedBox(height: 16),
+          panel('MAAMUL DARAWALLADA', drivers.isEmpty
+            ? const EmptyText('Weli darawal isma diiwaangelin.')
+            : Column(children: drivers.map((d) => DriverAdminCard(id: d.id, data: d.data())).toList())),
+        ]);
+      case 2:
+        return panel('MAAMUL RAKAABKA', passengers.isEmpty
+          ? const EmptyText('Weli rakaab isma diiwaangelin.')
+          : Column(children: passengers.map((doc) {
+              final data = doc.data();
+              return Card(color: const Color(0xFF1A2B3E), child: ListTile(
+                leading: const CircleAvatar(backgroundColor: Color(0xFF203B4B), child: Icon(Icons.person, color: green)),
+                title: Text(data['phone']?.toString() ?? '—', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                subtitle: Text('UID: ' + doc.id, style: const TextStyle(color: Colors.white54, fontSize: 11)),
+              ));
+            }).toList()));
+      case 3:
+        return panel('DIIWAANKA SAFARRADA', trips.isEmpty
+          ? const EmptyText('Weli safar lama diiwaangelin.')
+          : Column(children: trips.map((doc) {
+              final d = doc.data();
+              final km = (((d['distanceMeters'] as num?)?.toDouble() ?? 0) / 1000).toStringAsFixed(2);
+              return Card(color: const Color(0xFF1A2B3E), child: ListTile(
+                leading: const CircleAvatar(backgroundColor: Color(0xFF203B4B), child: Icon(Icons.route, color: green)),
+                title: Text(d['driverName']?.toString() ?? 'Darawal', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                subtitle: Text('Rakaab: ' + (d['passengerPhone']?.toString() ?? '—') +
+                  '\nXaalad: ' + (d['status']?.toString() ?? 'unknown') +
+                  '\nMasaafad: ' + km + ' KM\nDhibco: ' + (d['pointsEarned']?.toString() ?? '0'),
+                  style: const TextStyle(color: Colors.white60, height: 1.5)),
+                trailing: Text(d['fareSLSH'] == null ? '—' : money(d['fareSLSH'] as num),
+                  style: const TextStyle(color: green, fontWeight: FontWeight.w800)),
+              ));
+            }).toList()));
+      case 4: return panel('KHARIIDADDA DARAWALLADA', const AdminLiveMap());
+      case 5: return panel('GARGAARKA DEGDEGGA AH (SOS)', const SafetyAlertsPanel());
+      case 6: return panel('MAGAALOOYINKA ADEEGGA', const ServiceAreasAdminPanel());
+      case 7: return panel('QIIMAHA SAFARKA', const FareSettings());
+      case 8: return panel('KOMISHANKA DARAWALLADA', const CommissionAdminPanel());
+      case 9: return panel('OGEYSIIS', const NoticeCreator());
+      default: return const SizedBox.shrink();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF0B1220),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF101C2B),
-        foregroundColor: Colors.white,
-        elevation: 0,
-        title: const Row(
-          children: [
-            Icon(Icons.local_taxi, color: green),
-            SizedBox(width: 9),
-            Text('RYAN TAXI',
-                style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1)),
-            SizedBox(width: 7),
-            Text('ADMIN',
-                style: TextStyle(
-                  color: green,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                )),
-          ],
+    return LayoutBuilder(builder: (context, constraints) {
+      final desktop = constraints.maxWidth >= 900;
+      return Scaffold(
+        backgroundColor: const Color(0xFF0B1220),
+        appBar: desktop ? null : AppBar(
+          backgroundColor: const Color(0xFF101C2B), foregroundColor: Colors.white,
+          title: const Text('RYAN TAXI  ADMIN', style: TextStyle(fontWeight: FontWeight.w900)),
+          actions: [IconButton(onPressed: () => logout(context), icon: const Icon(Icons.logout))],
         ),
-        actions: [
-          IconButton(
-            tooltip: 'Ka bax maamulka',
-            onPressed: () => logout(context),
-            icon: const Icon(Icons.logout_rounded),
-          ),
-        ],
-      ),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: db.collection('drivers').snapshots(),
-        builder: (context, driversSnapshot) {
-          return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        drawer: desktop ? null : Drawer(backgroundColor: const Color(0xFF101C2B), child: sidebar(drawer: true)),
+        body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: db.collection('drivers').snapshots(),
+          builder: (context, ds) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
             stream: db.collection('trips').snapshots(),
-            builder: (context, tripsSnapshot) {
-              return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                stream: db.collection('passengers').snapshots(),
-                builder: (context, passengersSnapshot) {
-                  final drivers = driversSnapshot.data?.docs ?? [];
-                  final trips = tripsSnapshot.data?.docs ?? [];
-                  final passengers = passengersSnapshot.data?.docs ?? [];
-                  final pending = drivers.where(
-                    (d) => d.data()['status'] == 'pending',
-                  ).length;
-                  final online = drivers.where(
-                    (d) => d.data()['online'] == true &&
-                        d.data()['status'] == 'approved',
-                  ).length;
-
-                  return ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
-                    children: [
-                      _adminHeader(),
-                      const SizedBox(height: 18),
-                      Row(
-                        children: [
-                          const Expanded(
-                            child: Text('DULMAR GUUD',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1,
-                                )),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: green.withOpacity(0.13),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: const Text('LIVE DATA',
-                                style: TextStyle(
-                                  color: green,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                )),
-                          ),
-                        ],
+            builder: (context, ts) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: db.collection('passengers').snapshots(),
+              builder: (context, ps) {
+                final drivers = ds.data?.docs ?? [];
+                final trips = ts.data?.docs ?? [];
+                final passengers = ps.data?.docs ?? [];
+                final pending = drivers.where((d) => d.data()['status'] == 'pending').length;
+                final online = drivers.where((d) => d.data()['online'] == true && d.data()['status'] == 'approved').length;
+                final main = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (desktop) pageHeader(),
+                  if (!desktop) Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: Text(items[selected].title, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900))),
+                  Expanded(child: LayoutBuilder(builder: (context, box) => Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: desktop ? 1500 : 900),
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.all(desktop ? 22 : 15),
+                        child: selected == 0
+                          ? overview(drivers, trips, passengers, pending, online, box.maxWidth)
+                          : section(drivers, trips, passengers),
                       ),
-                      const SizedBox(height: 10),
-                      GridView.count(
-                        crossAxisCount: 2,
-                        crossAxisSpacing: 10,
-                        mainAxisSpacing: 10,
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        childAspectRatio: 1.55,
-                        children: [
-                          StatCard(
-                            title: 'Darawallada',
-                            value: '${drivers.length}',
-                            icon: Icons.directions_car_rounded,
-                          ),
-                          StatCard(
-                            title: 'Sugaya ansixinta',
-                            value: '$pending',
-                            icon: Icons.pending_actions_rounded,
-                          ),
-                          StatCard(
-                            title: 'Rakaabka',
-                            value: '${passengers.length}',
-                            icon: Icons.people_alt_rounded,
-                          ),
-                          StatCard(
-                            title: 'Safarrada',
-                            value: '${trips.length}',
-                            icon: Icons.route_rounded,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF142235),
-                          borderRadius: BorderRadius.circular(15),
-                          border: Border.all(color: Colors.white10),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.wifi_tethering,
-                                color: green, size: 20),
-                            const SizedBox(width: 9),
-                            const Expanded(
-                              child: Text('Darawallo hadda ONLINE ah',
-                                  style: TextStyle(color: Colors.white70)),
-                            ),
-                            Text('$online',
-                                style: const TextStyle(
-                                  color: green,
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.w800,
-                                )),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 22),
-                      const SectionTitle('MAGAALOOYINKA ADEEGGA'),
-                      const ServiceAreasAdminPanel(),
-                      const SizedBox(height: 22),
-                      const SectionTitle('KHARIIDADDA DARAWALLADA'),
-                      const AdminLiveMap(),
-                      const SizedBox(height: 22),
-                      const SectionTitle('GARGAARKA DEGDEGGA AH (SOS)'),
-                      const SafetyAlertsPanel(),
-                      const SizedBox(height: 22),
-                      const SectionTitle('KOMISHANKA DARAWALLADA'),
-                      const CommissionAdminPanel(),
-                      const SizedBox(height: 22),
-                      const SectionTitle('KU DAR DARAWAL'),
-                      const AddDriverForm(),
-                      const SizedBox(height: 22),
-                      const SectionTitle('MAAMUL DARAWALLADA'),
-                      if (drivers.isEmpty)
-                        const EmptyText('Weli darawal isma diiwaangelin.')
-                      else
-                        ...drivers.map((doc) => DriverAdminCard(
-                              id: doc.id,
-                              data: doc.data(),
-                            )),
-                      const SizedBox(height: 22),
-                      const SectionTitle('MAAMUL RAKAABKA'),
-                      if (passengers.isEmpty)
-                        const EmptyText('Weli rakaab isma diiwaangelin.')
-                      else
-                        ...passengers.map((doc) {
-                          final data = doc.data();
-                          final phone = data['phone']?.toString() ?? '—';
-                          return Card(
-                            color: const Color(0xFF142235),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(15),
-                              side: const BorderSide(color: Colors.white10),
-                            ),
-                            child: ListTile(
-                              leading: const CircleAvatar(
-                                backgroundColor: Color(0xFF203B4B),
-                                child: Icon(Icons.person, color: green),
-                              ),
-                              title: Text(phone,
-                                  style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w700)),
-                              subtitle: Text('UID: ${doc.id}',
-                                  style: const TextStyle(
-                                      color: Colors.white54, fontSize: 11)),
-                            ),
-                          );
-                        }),
-                      const SizedBox(height: 22),
-                      const SectionTitle('QIIMAHA SAFARKA'),
-                      const FareSettings(),
-                      const SizedBox(height: 22),
-                      const SectionTitle('SAFARRADA'),
-                      if (trips.isEmpty)
-                        const EmptyText('Weli safar lama diiwaangelin.')
-                      else
-                        ...trips.map((doc) {
-                          final data = doc.data();
-                          return Card(
-                            color: const Color(0xFF142235),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(15),
-                              side: const BorderSide(color: Colors.white10),
-                            ),
-                            child: ListTile(
-                              leading: const CircleAvatar(
-                                backgroundColor: Color(0xFF203B4B),
-                                child: Icon(Icons.route, color: green),
-                              ),
-                              title: Text(
-                                data['driverName']?.toString() ?? 'Darawal',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              subtitle: Text(
-                                'Rakaab: ${data['passengerPhone'] ?? '—'}'
-                                '\nXaalad: ${data['status'] ?? 'unknown'}'
-                                '\nMasaafad: ${(((data['distanceMeters'] as num?)?.toDouble() ?? 0) / 1000).toStringAsFixed(2)} KM'
-                                '\nDhibco: ${data['pointsEarned'] ?? 0}',
-                                style: const TextStyle(
-                                    color: Colors.white60, height: 1.5),
-                              ),
-                              trailing: Text(
-                                data['fareSLSH'] == null
-                                    ? '—'
-                                    : money(data['fareSLSH'] as num),
-                                style: const TextStyle(
-                                  color: green,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          );
-                        }),
-                      const SizedBox(height: 22),
-                      const SectionTitle('OGEYSIIS'),
-                      const NoticeCreator(),
-                    ],
-                  );
-                },
-              );
-            },
-          );
-        },
-      ),
-    );
+                    ),
+                  ))),
+                ]);
+                return desktop ? Row(children: [sidebar(drawer: false), Expanded(child: main)]) : main;
+              },
+            ),
+          ),
+        ),
+      );
+    });
   }
+}
+
+class _AdminNavItem {
+  final String title;
+  final IconData icon;
+  const _AdminNavItem(this.title, this.icon);
 }
 
 class SafetyAlertsPanel extends StatelessWidget {
