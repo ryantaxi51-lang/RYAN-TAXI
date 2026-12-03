@@ -466,13 +466,6 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     if (passengerLocation == null) await getPassengerLocation();
     if (passengerLocation == null) return;
 
-    if (destinationLocation == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Khariidadda taabo meesha aad u socoto.')),
-      );
-      return;
-    }
-
     if (onlineDrivers.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Hadda ma jiro darawal ONLINE ah.')),
@@ -530,8 +523,6 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
         'driverName': driverName,
         'pickupLatitude': passengerLocation!.latitude,
         'pickupLongitude': passengerLocation!.longitude,
-        'destinationLatitude': destinationLocation!.latitude,
-        'destinationLongitude': destinationLocation!.longitude,
         'status': 'requested',
         'requestedAt': FieldValue.serverTimestamp(),
       });
@@ -568,17 +559,6 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
             color: Colors.blue,
             size: 44,
           ),
-        ),
-      );
-    }
-
-    if (destinationLocation != null) {
-      markers.add(
-        Marker(
-          point: destinationLocation!,
-          width: 52,
-          height: 52,
-          child: const Icon(Icons.flag, color: Colors.red, size: 42),
         ),
       );
     }
@@ -654,9 +634,6 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                           initialZoom: 13,
                           minZoom: 10,
                           maxZoom: 18,
-                          onTap: (tapPosition, point) {
-                            setState(() => destinationLocation = point);
-                          },
                         ),
                         children: [
                           TileLayer(
@@ -702,10 +679,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                             child: Text(
-                              destinationLocation == null
-                                  ? 'Taabo khariidadda meesha aad u socoto'
-                                  : 'Meesha aad u socoto waa la doortay',
-                              style: const TextStyle(color: Colors.white, fontSize: 11),
+                              'Goobtaada GPS-ka ayaa loo dirayaa darawalka',                              style: const TextStyle(color: Colors.white, fontSize: 11),
                             ),
                           ),
                         ),
@@ -1847,6 +1821,7 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                       const Text('SAFAR LA AQBALAY',
                           style: TextStyle(fontWeight: FontWeight.bold, color: green)),
                       Text('Rakaab: ${doc.data()['passengerPhone'] ?? '—'}'),
+                      const Text('La xiriir rakaabka oo ka heshiis meesha loo socdo ka hor bilowga safarka.'),
                       const SizedBox(height: 8),
                       ElevatedButton(
                         onPressed: actionLoading ? null : () => startTrip(doc.id),
@@ -1905,7 +1880,7 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                           style: TextStyle(fontWeight: FontWeight.bold, color: green)),
                       Text('Telefoonka rakaabka: ${data['passengerPhone'] ?? '—'}'),
                       Text('Meesha laga qaadayo: ${data['pickupLatitude']}, ${data['pickupLongitude']}'),
-                      Text('Meesha loo socdo: ${data['destinationLatitude']}, ${data['destinationLongitude']}'),
+                      const Text('Meesha loo socdo: rakaabka iyo darawalku telefoon ayay ku heshiinayaan.'),
                       const SizedBox(height: 10),
                       Row(
                         children: [
