@@ -1323,7 +1323,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       }
       if (!mounted) return;
       setState(() => online = true);
-      _startPositionUpdates(vehicleType);
+      _startPositionUpdates(vehicleType!);
       showMessage('Xaaladdaadii ONLINE waa la soo celiyey.');
     } catch (e) {
       // Do not silently overwrite server state when the network is unavailable.
@@ -1434,7 +1434,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       }).timeout(const Duration(seconds: 8));
 
       if (mounted) setState(() => online = true);
-      _startPositionUpdates(driverVehicleType);
+      _startPositionUpdates(driverVehicleType!);
       showMessage('Waxaad hadda tahay ONLINE.');
     } catch (e) {
       // Nadiifin gaaban; fashilkeedu ma xannibayo shaashadda.
