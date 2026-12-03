@@ -10,6 +10,7 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -35,6 +36,13 @@ final auth = FirebaseAuth.instance;
 final rtdb = FirebaseDatabase.instance;
 
 String money(num amount) => 'SLSH ${amount.toStringAsFixed(0)}';
+
+Future<void> callPhone(String phone) async {
+  final digits = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+  if (digits.isEmpty) return;
+  final uri = Uri(scheme: 'tel', path: digits);
+  if (await canLaunchUrl(uri)) await launchUrl(uri);
+}
 
 String normalizeDriverPhone(String input) {
   var digits = input.replaceAll(RegExp(r'[^0-9]'), '');
@@ -506,7 +514,9 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       }
 
       final passengerDoc = await db.collection('passengers').doc(passenger.uid).get();
-      final passengerPhone = passengerDoc.data()?['phone']?.toString() ?? '';
+      final passengerData = passengerDoc.data() ?? <String, dynamic>{};
+      final passengerPhone = passengerData['phone']?.toString() ?? '';
+      final passengerName = passengerData['name']?.toString() ?? 'Rakaab';
 
       final driverDoc = await db.collection('drivers').doc(nearestId).get();
       final driverData = driverDoc.data();
@@ -515,12 +525,15 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
         throw Exception('Darawalkii waa offline noqday. Mar kale isku day.');
       }
       final driverName = driverData['name']?.toString() ?? 'Darawal';
+      final driverPhone = driverData['phone']?.toString() ?? '';
 
       final trip = await db.collection('trips').add({
         'passengerUid': passenger.uid,
+        'passengerName': passengerName,
         'passengerPhone': passengerPhone,
         'driverId': nearestId,
         'driverName': driverName,
+        'driverPhone': driverPhone,
         'pickupLatitude': passengerLocation!.latitude,
         'pickupLongitude': passengerLocation!.longitude,
         'status': 'requested',
@@ -827,6 +840,18 @@ class PassengerTripStatus extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(label, textAlign: TextAlign.center),
+                if (status == 'accepted' || status == 'ongoing') ...[
+                  const Divider(),
+                  const Text('XOGTA DARAWALKA', style: TextStyle(fontWeight: FontWeight.bold, color: green)),
+                  Text('Magaca: ${trip['driverName'] ?? 'Darawal'}'),
+                  Text('Telefoon: ${trip['driverPhone'] ?? '—'}'),
+                  if ((trip['driverPhone'] ?? '').toString().isNotEmpty)
+                    ElevatedButton.icon(
+                      onPressed: () => callPhone(trip['driverPhone'].toString()),
+                      icon: const Icon(Icons.call),
+                      label: const Text('WAC DARAWALKA'),
+                    ),
+                ],
                 if (status == 'completed') ...[
                   const Divider(),
                   Text('Masaafada: ${(((trip['distanceMeters'] as num?)?.toDouble() ?? 0) / 1000).toStringAsFixed(2)} KM'),
@@ -1820,7 +1845,14 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                     children: [
                       const Text('SAFAR LA AQBALAY',
                           style: TextStyle(fontWeight: FontWeight.bold, color: green)),
-                      Text('Rakaab: ${doc.data()['passengerPhone'] ?? '—'}'),
+                      Text('Magaca rakaabka: ${doc.data()['passengerName'] ?? 'Rakaab'}'),
+                      Text('Telefoonka rakaabka: ${doc.data()['passengerPhone'] ?? '—'}'),
+                      if ((doc.data()['passengerPhone'] ?? '').toString().isNotEmpty)
+                        OutlinedButton.icon(
+                          onPressed: () => callPhone(doc.data()['passengerPhone'].toString()),
+                          icon: const Icon(Icons.call),
+                          label: const Text('WAC RAKAABKA'),
+                        ),
                       const Text('La xiriir rakaabka oo ka heshiis meesha loo socdo ka hor bilowga safarka.'),
                       const SizedBox(height: 8),
                       ElevatedButton(
@@ -1845,7 +1877,14 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                     children: [
                       const Text('SAFAR SOCDA',
                           style: TextStyle(fontWeight: FontWeight.bold, color: green)),
-                      Text('Rakaab: ${activeTrip.data()['passengerPhone'] ?? '—'}'),
+                      Text('Magaca rakaabka: ${activeTrip.data()['passengerName'] ?? 'Rakaab'}'),
+                      Text('Telefoonka rakaabka: ${activeTrip.data()['passengerPhone'] ?? '—'}'),
+                      if ((activeTrip.data()['passengerPhone'] ?? '').toString().isNotEmpty)
+                        OutlinedButton.icon(
+                          onPressed: () => callPhone(activeTrip.data()['passengerPhone'].toString()),
+                          icon: const Icon(Icons.call),
+                          label: const Text('WAC RAKAABKA'),
+                        ),
                       Text('Masaafada la cabbiray: ${(((activeTrip.data()['distanceMeters'] as num?)?.toDouble() ?? 0) / 1000).toStringAsFixed(2)} KM'),
                       const SizedBox(height: 10),
                       ElevatedButton(
@@ -1878,7 +1917,14 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                     children: [
                       const Text('DALAB CUSUB',
                           style: TextStyle(fontWeight: FontWeight.bold, color: green)),
+                      Text('Magaca rakaabka: ${data['passengerName'] ?? 'Rakaab'}'),
                       Text('Telefoonka rakaabka: ${data['passengerPhone'] ?? '—'}'),
+                      if ((data['passengerPhone'] ?? '').toString().isNotEmpty)
+                        OutlinedButton.icon(
+                          onPressed: () => callPhone(data['passengerPhone'].toString()),
+                          icon: const Icon(Icons.call),
+                          label: const Text('WAC RAKAABKA'),
+                        ),
                       Text('Meesha laga qaadayo: ${data['pickupLatitude']}, ${data['pickupLongitude']}'),
                       const Text('Meesha loo socdo: rakaabka iyo darawalku telefoon ayay ku heshiinayaan.'),
                       const SizedBox(height: 10),
