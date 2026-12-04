@@ -667,16 +667,18 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       final passengerPhone = passengerData['phone']?.toString() ?? '';
       final passengerName = passengerData['name']?.toString() ?? 'Rakaab';
 
-      final driverDoc = await db.collection('drivers').doc(nearestId).get();
-      final driverData = driverDoc.data();
-      if (!driverDoc.exists || driverData == null ||
-          driverData['status'] != 'approved' || driverData['online'] != true ||
-          driverData['vehicleType']?.toString() != selectedVehicle ||
-          driverData['cityId']?.toString() != passengerCityId) {
-        throw Exception('Darawalkii waa offline noqday. Mar kale isku day.');
+      // Passenger clients are intentionally not allowed to read private
+      // drivers/{uid} profiles. Firestore Rules validate that the selected
+      // driver is still approved, online, and assigned to this city at create.
+      // The driver fills in their name and phone when accepting the request.
+      final selectedDriver = onlineDrivers[nearestId];
+      if (selectedDriver == null ||
+          selectedDriver['vehicleType']?.toString() != selectedVehicle ||
+          selectedDriver['cityId']?.toString() != passengerCityId) {
+        throw Exception('Darawalkii wuu offline noqday. Mar kale isku day.');
       }
-      final driverName = driverData['name']?.toString() ?? 'Darawal';
-      final driverPhone = driverData['phone']?.toString() ?? '';
+      const driverName = '';
+      const driverPhone = '';
       final cityFareDoc = await db.collection('serviceAreas').doc(passengerCityId!).get();
       final cityFareData = cityFareDoc.data() ?? <String, dynamic>{};
       final cityFarePerKm = cityFareData['farePerKm'];
