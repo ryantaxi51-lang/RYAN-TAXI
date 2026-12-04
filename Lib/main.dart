@@ -1018,6 +1018,8 @@ Future<void> sendPassengerSos(
 
     await db.collection('safetyAlerts').add({
       'passengerUid': uid,
+      'senderRole': 'passenger',
+      'senderName': trip['passengerName']?.toString() ?? 'Rakaab',
       'passengerPhone': trip['passengerPhone']?.toString() ?? '',
       'tripId': tripId,
       'driverId': trip['driverId']?.toString() ?? '',
@@ -1598,6 +1600,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
       await db.collection('safetyAlerts').add({
         'passengerUid': widget.driverId,
+        'senderRole': 'driver',
+        'senderName': driver['name']?.toString() ?? 'Darawal RYAN TAXI',
         'passengerPhone': driver['phone']?.toString() ?? '',
         'driverId': widget.driverId,
         'driverName': driver['name']?.toString() ?? 'Darawal RYAN TAXI',
@@ -3938,19 +3942,32 @@ class SafetyAlertsPanel extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 6),
-                    Text('Darawal: ${data['driverName'] ?? '—'}'),
+                    Text('Diraha: ${data['senderRole'] == 'driver' ? 'DARAWAL' : 'RAKAAB'}'),
+                    Text('Magaca: ${data['senderName'] ?? data['driverName'] ?? '—'}'),
+                    if (data['driverName'] != null && data['senderRole'] != 'driver')
+                      Text('Darawalka safarka: ${data['driverName']}'),
                     Text('Trip ID: ${data['tripId'] ?? '—'}'),
                     if (lat is num && lng is num)
                       Text('GPS: ${lat.toStringAsFixed(6)}, ${lng.toStringAsFixed(6)}'),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
+                      runSpacing: 8,
                       children: [
                         if (phone.isNotEmpty)
                           OutlinedButton.icon(
                             onPressed: () => callPhone(phone),
                             icon: const Icon(Icons.call),
-                            label: const Text('WAC RAKAABKA'),
+                            label: Text(data['senderRole'] == 'driver' ? 'WAC DARAWALKA' : 'WAC RAKAABKA'),
+                          ),
+                        if (lat is num && lng is num)
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              final uri = Uri.parse('https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}');
+                              await launchUrl(uri, mode: LaunchMode.externalApplication);
+                            },
+                            icon: const Icon(Icons.map_outlined),
+                            label: const Text('FUR GOOBTA GPS'),
                           ),
                         if (status == 'open')
                           ElevatedButton.icon(
