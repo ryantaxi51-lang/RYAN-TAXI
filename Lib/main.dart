@@ -4156,35 +4156,52 @@ class DriverAdminCard extends StatelessWidget {
     BuildContext context,
     String status,
   ) async {
+    final previousStatus = data['status']?.toString() ?? 'pending';
     try {
-      await db.collection('drivers').doc(id).update({
-        'status': status,
-        'online': false,
-        'reviewedAt': FieldValue.serverTimestamp(),
-      });
-
-      // Firestore is the source of truth for driver approval.
-      // RTDB is only a mirrored status used by older app versions.
-      try {
-        await rtdb.ref('driverStatus/$id').set(status);
-      } catch (_) {
-        // Do not undo the Firestore status change if the mirror fails.
+      if (auth.currentUser?.uid != adminUid) {
+        throw Exception('Akoonka maamulka saxda ah kuma jiro.');
       }
 
-      // Haddii la joojiyo, khariidadda waa laga saarayaa.
+      // RTDB status is required by the onlineDrivers security rule.
+      // Write it first and never hide a permission/network failure.
+      await rtdb.ref('driverStatus/$id')
+          .set(status)
+          .timeout(const Duration(seconds: 12));
+
+      // When a driver is suspended/rejected, remove their live pin as well.
       if (status != 'approved') {
-        await rtdb.ref('onlineDrivers/$id').remove();
+        await rtdb.ref('onlineDrivers/$id')
+            .remove()
+            .timeout(const Duration(seconds: 12));
+      }
+
+      try {
+        await db.collection('drivers').doc(id).update({
+          'status': status,
+          'online': false,
+          'reviewedAt': FieldValue.serverTimestamp(),
+        }).timeout(const Duration(seconds: 15));
+      } catch (firestoreError) {
+        // Keep the two databases consistent if the profile update fails.
+        try {
+          await rtdb.ref('driverStatus/$id')
+              .set(previousStatus)
+              .timeout(const Duration(seconds: 8));
+        } catch (rollbackError) {
+          throw Exception('Firestore wuu fashilmay ($firestoreError), sidoo kale dib-u-celinta RTDB way fashilantay ($rollbackError).');
+        }
+        rethrow;
       }
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Darawalka waxaa loo beddelay: $status')),
+          SnackBar(content: Text('Darawalka waxaa loo beddelay: $status. Firebase-yada waa la waafajiyey.')),
         );
       }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Khalad: $e')),
+          SnackBar(content: Text('Ansixinta darawalka ma dhammaan: $e')),
         );
       }
     }
