@@ -1663,7 +1663,12 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         await goOffline();
         return;
       }
-      await _startDriverLocationService(vehicleType!, cityId);
+      try {
+        await _startDriverLocationService(vehicleType!, cityId);
+      } catch (_) {
+        await goOffline();
+        rethrow;
+      }
       if (!mounted) return;
       setState(() => online = true);
       showMessage('Xaaladdaadii ONLINE waa la soo celiyey.');
