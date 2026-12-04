@@ -1662,11 +1662,14 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       ).timeout(const Duration(seconds: 14));
 
       stage = 'diyaarinta nadiifinta ONLINE';
-      // Remove this driver's live location automatically if the app loses
-      // its Firebase connection or is force-closed. This prevents stale
-      // driver pins from remaining visible to passengers.
-      await locationRef.onDisconnect().remove()
-          .timeout(const Duration(seconds: 8));
+      // Register automatic cleanup as best-effort. A slow onDisconnect
+      // acknowledgement must not prevent the driver from going ONLINE.
+      try {
+        await locationRef.onDisconnect().remove()
+            .timeout(const Duration(seconds: 3));
+      } catch (_) {
+        // Continue: live location write below is the critical operation.
+      }
 
       stage = 'dirista goobta Firebase';
       await locationRef.set({
