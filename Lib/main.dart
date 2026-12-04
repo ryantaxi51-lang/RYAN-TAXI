@@ -9,6 +9,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -16,6 +17,27 @@ import 'package:url_launcher/url_launcher.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
+  FlutterForegroundTask.initCommunicationPort();
+  FlutterForegroundTask.init(
+    androidNotificationOptions: AndroidNotificationOptions(
+      channelId: 'ryan_taxi_driver_online',
+      channelName: 'RYAN TAXI - Darawal ONLINE',
+      channelDescription:
+          'La socodka goobta darawalka inta uu ONLINE yahay.',
+      onlyAlertOnce: true,
+    ),
+    iosNotificationOptions: const IOSNotificationOptions(
+      showNotification: false,
+      playSound: false,
+    ),
+    foregroundTaskOptions: ForegroundTaskOptions(
+      eventAction: ForegroundTaskEventAction.repeat(5000),
+      autoRunOnBoot: false,
+      autoRunOnMyPackageReplaced: false,
+      allowWakeLock: true,
+      allowWifiLock: true,
+    ),
+  );
   runApp(const RyanTaxiApp());
 }
 
@@ -73,6 +95,116 @@ final rtdb = FirebaseDatabase.instanceFor(
   app: Firebase.app(),
   databaseURL: 'https://ryan-taxi-default-rtdb.europe-west1.firebasedatabase.app',
 );
+
+// Android foreground location task. It remains active when the driver locks
+// the phone, while the persistent notification makes tracking visible.
+@pragma('vm:entry-point')
+void startRyanTaxiDriverLocationTask() {
+  FlutterForegroundTask.setTaskHandler(RyanTaxiDriverLocationTaskHandler());
+}
+
+class RyanTaxiDriverLocationTaskHandler extends TaskHandler {
+  String? _driverId;
+  String? _vehicleType;
+  String? _cityId;
+  bool _ready = false;
+  bool _initializing = false;
+  bool _updating = false;
+  String? _lastNotificationText;
+
+  @override
+  Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
+    await _initialize();
+  }
+
+  Future<void> _initialize() async {
+    if (_initializing || _ready) return;
+    _initializing = true;
+    try {
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp();
+      }
+
+      final uid = await FlutterForegroundTask.getData(key: 'ryan_driver_uid');
+      final vehicle = await FlutterForegroundTask.getData(key: 'ryan_driver_vehicle');
+      final city = await FlutterForegroundTask.getData(key: 'ryan_driver_city');
+      if (uid is! String || uid.isEmpty ||
+          vehicle is! String || !['taxi', 'bajaj'].contains(vehicle) ||
+          city is! String || city.isEmpty) {
+        throw Exception('Xogta darawalka ee background service lama helin.');
+      }
+
+      final user = await FirebaseAuth.instance.authStateChanges().first
+          .timeout(const Duration(seconds: 12));
+      if (user == null || user.uid != uid) {
+        throw Exception('Firebase Auth ma xaqiijin akoonka darawalka.');
+      }
+
+      _driverId = uid;
+      _vehicleType = vehicle;
+      _cityId = city;
+      _ready = true;
+
+      await rtdb.ref('onlineDrivers/$uid').onDisconnect().remove()
+          .timeout(const Duration(seconds: 8));
+      await _publishLocation();
+    } catch (e) {
+      debugPrint('RYAN TAXI background location init failed: $e');
+      _setNotification('Xiriirka GPS-ka dib ayaa loo hubinayaa.');
+    } finally {
+      _initializing = false;
+    }
+  }
+
+  @override
+  void onRepeatEvent(DateTime timestamp) {
+    if (!_ready) {
+      unawaited(_initialize());
+      return;
+    }
+    unawaited(_publishLocation());
+  }
+
+  Future<void> _publishLocation() async {
+    if (!_ready || _updating ||
+        _driverId == null || _vehicleType == null || _cityId == null) {
+      return;
+    }
+    _updating = true;
+    try {
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 10),
+        ),
+      ).timeout(const Duration(seconds: 12));
+
+      await rtdb.ref('onlineDrivers/$_driverId').update({
+        'latitude': position.latitude,
+        'longitude': position.longitude,
+        'vehicleType': _vehicleType,
+        'cityId': _cityId,
+        'updatedAt': ServerValue.timestamp,
+      }).timeout(const Duration(seconds: 10));
+
+      _setNotification('ONLINE • GPS-ku wuu shaqaynayaa.');
+    } catch (e) {
+      debugPrint('RYAN TAXI background location update failed: $e');
+      _setNotification('ONLINE • GPS dib ayaa loo xiriirinayaa.');
+    } finally {
+      _updating = false;
+    }
+  }
+
+  void _setNotification(String text) {
+    if (_lastNotificationText == text) return;
+    _lastNotificationText = text;
+    unawaited(FlutterForegroundTask.updateService(
+      notificationTitle: 'RYAN TAXI - DARAWAL ONLINE',
+      notificationText: text,
+    ));
+  }
+}
 
 String money(num amount) => 'SLSH ${amount.toStringAsFixed(0)}';
 
@@ -1478,8 +1610,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   bool online = false;
   bool loading = false;
   bool sendingSos = false;
-  StreamSubscription<Position>? positionSubscription;
-
   DatabaseReference get locationRef =>
       rtdb.ref('onlineDrivers/${widget.driverId}');
 
@@ -1533,9 +1663,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         await goOffline();
         return;
       }
+      await _startDriverLocationService(vehicleType!, cityId);
       if (!mounted) return;
       setState(() => online = true);
-      _startPositionUpdates(vehicleType!, cityId);
       showMessage('Xaaladdaadii ONLINE waa la soo celiyey.');
     } catch (e) {
       // Do not silently overwrite server state when the network is unavailable.
@@ -1543,25 +1673,50 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     }
   }
 
-  void _startPositionUpdates(String vehicleType, String cityId) {
-    positionSubscription?.cancel();
-    positionSubscription = Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 5,
-      ),
-    ).listen((position) async {
-      if (!online || loading) return;
-      try {
-        await locationRef.update({
-          'latitude': position.latitude,
-          'longitude': position.longitude,
-          'vehicleType': vehicleType,
-          'cityId': cityId,
-          'updatedAt': ServerValue.timestamp,
-        }).timeout(const Duration(seconds: 8));
-      } catch (_) {}
-    });
+  Future<void> _startDriverLocationService(
+    String vehicleType,
+    String cityId,
+  ) async {
+    if (await FlutterForegroundTask.isRunningService) return;
+
+    final notificationPermission =
+        await FlutterForegroundTask.checkNotificationPermission();
+    if (notificationPermission != NotificationPermission.granted) {
+      final requested =
+          await FlutterForegroundTask.requestNotificationPermission();
+      if (requested != NotificationPermission.granted) {
+        throw Exception(
+          'Oggolow ogeysiisyada RYAN TAXI si adeegga ONLINE-ku u sii shaqeeyo.',
+        );
+      }
+    }
+
+    await FlutterForegroundTask.saveData(
+      key: 'ryan_driver_uid',
+      value: widget.driverId,
+    );
+    await FlutterForegroundTask.saveData(
+      key: 'ryan_driver_vehicle',
+      value: vehicleType,
+    );
+    await FlutterForegroundTask.saveData(
+      key: 'ryan_driver_city',
+      value: cityId,
+    );
+
+    final result = await FlutterForegroundTask.startService(
+      serviceId: 5401,
+      serviceTypes: [ForegroundServiceTypes.location],
+      notificationTitle: 'RYAN TAXI - DARAWAL ONLINE',
+      notificationText: 'GPS-kaaga waa lala socdaa si rakaabku kuu helo.',
+      callback: startRyanTaxiDriverLocationTask,
+    );
+    if (result is ServiceRequestFailure) {
+      throw Exception('Foreground GPS service ma bilaaban: ${result.error}');
+    }
+    if (!await FlutterForegroundTask.isRunningService) {
+      throw Exception('Android ma xaqiijin adeegga GPS-ka background.');
+    }
   }
 
   Future<bool> checkLocationPermission() async {
@@ -1752,11 +1907,15 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         }),
       );
 
+      await _startDriverLocationService(driverVehicleType!, driverCityId);
       if (!mounted) return;
-      _startPositionUpdates(driverVehicleType!, driverCityId);
-      showMessage('Waxaad hadda tahay ONLINE.');
+      showMessage('Waxaad hadda tahay ONLINE. GPS-ku wuu sii shaqaynayaa marka shaashaddu xirmato.');
     } catch (e) {
-      // If Firebase rejects the request, do not leave a false ONLINE state.
+      // If Firebase or Android rejects the service, do not leave a false ONLINE state.
+      try {
+        await FlutterForegroundTask.stopService()
+            .timeout(const Duration(seconds: 3));
+      } catch (_) {}
       if (mounted) setState(() => online = false);
       try {
         await Future.wait([
@@ -1781,12 +1940,15 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       });
     }
 
-    final subscription = positionSubscription;
-    positionSubscription = null;
-
     try {
-      await subscription?.cancel().timeout(const Duration(seconds: 2));
-    } catch (_) {}
+      final stopResult = await FlutterForegroundTask.stopService()
+          .timeout(const Duration(seconds: 4));
+      if (stopResult is ServiceRequestFailure) {
+        debugPrint('RYAN TAXI foreground service stop failed: ${stopResult.error}');
+      }
+    } catch (e) {
+      debugPrint('RYAN TAXI foreground service stop error: $e');
+    }
 
     try {
       await Future.wait([
@@ -1813,7 +1975,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   }
   @override
   void dispose() {
-    positionSubscription?.cancel();
+    // Do not stop the foreground service here: Android must keep tracking
+    // while the Activity is hidden/locked. The OFFLINE action stops it.
     super.dispose();
   }
 
