@@ -8,15 +8,66 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_database/firebase_database.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+const String tripNotificationChannelId = 'ryan_trip_requests_v1';
+final FlutterLocalNotificationsPlugin tripNotifications =
+    FlutterLocalNotificationsPlugin();
+
+Future<void> initializeTripNotifications() async {
+  const initialization = InitializationSettings(
+    android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+  );
+  await tripNotifications.initialize(initialization);
+
+  final androidNotifications = tripNotifications
+      .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+  await androidNotifications?.createNotificationChannel(
+    const AndroidNotificationChannel(
+      tripNotificationChannelId,
+      'Dalabyada cusub ee RYAN TAXI',
+      description: 'Dhawaaq iyo gariir marka rakaab cusub dalab soo diro.',
+      importance: Importance.max,
+      playSound: true,
+      sound: RawResourceAndroidNotificationSound('ryan_trip_alert'),
+      enableVibration: true,
+    ),
+  );
+
+  FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+    final notification = message.notification;
+    if (notification == null) return;
+    unawaited(tripNotifications.show(
+      message.hashCode,
+      notification.title ?? 'DALAB CUSUB • RYAN TAXI',
+      notification.body ?? 'Rakaab cusub ayaa kuu soo diray dalab.',
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          tripNotificationChannelId,
+          'Dalabyada cusub ee RYAN TAXI',
+          channelDescription: 'Dhawaaq iyo gariir marka rakaab cusub dalab soo diro.',
+          importance: Importance.max,
+          priority: Priority.high,
+          playSound: true,
+          sound: RawResourceAndroidNotificationSound('ryan_trip_alert'),
+          enableVibration: true,
+        ),
+      ),
+    ));
+  });
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
+  await initializeTripNotifications();
   FlutterForegroundTask.initCommunicationPort();
   FlutterForegroundTask.init(
     androidNotificationOptions: AndroidNotificationOptions(
@@ -1616,12 +1667,45 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   bool online = false;
   bool loading = false;
   bool sendingSos = false;
+  StreamSubscription<String>? _pushTokenSubscription;
+
+  Future<void> _saveDriverPushToken(String token) async {
+    if (token.isEmpty) return;
+    await db.collection('driverPushTokens').doc(widget.driverId).set({
+      'token': token,
+      'platform': 'android',
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> _registerPushNotifications() async {
+    try {
+      final permission = await FirebaseMessaging.instance.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+      if (permission.authorizationStatus == AuthorizationStatus.denied) {
+        debugPrint('RYAN TAXI trip notifications permission denied.');
+        return;
+      }
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token != null) await _saveDriverPushToken(token);
+      _pushTokenSubscription ??=
+          FirebaseMessaging.instance.onTokenRefresh.listen((newToken) {
+        unawaited(_saveDriverPushToken(newToken));
+      });
+    } catch (e) {
+      debugPrint('RYAN TAXI push token registration failed: $e');
+    }
+  }
   DatabaseReference get locationRef =>
       rtdb.ref('onlineDrivers/${widget.driverId}');
 
   @override
   void initState() {
     super.initState();
+    _registerPushNotifications();
     _restoreOnlineState();
   }
 
@@ -1986,6 +2070,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   }
   @override
   void dispose() {
+    _pushTokenSubscription?.cancel();
     // Do not stop the foreground service here: Android must keep tracking
     // while the Activity is hidden/locked. The OFFLINE action stops it.
     super.dispose();

@@ -68,6 +68,51 @@ jobs:
           rm -rf android
           flutter create --project-name ryan_taxi --org com.ryantaxi --platforms=android .
 
+      - name: Create RYAN TAXI dispatch notification sound
+        run: |
+          mkdir -p android/app/src/main/res/raw
+          python3 - <<'PY'
+          import math
+          import wave
+          from array import array
+          from pathlib import Path
+
+          sample_rate = 22050
+          duration = 1.28
+          samples = array('h')
+          segments = [
+              (0.00, 0.25, 740),
+              (0.34, 0.64, 988),
+              (0.75, 1.00, 740),
+              (1.08, 1.28, 1175),
+          ]
+          total = int(sample_rate * duration)
+          signal = [0.0] * total
+          for start, end, frequency in segments:
+              first = int(start * sample_rate)
+              last = min(total, int(end * sample_rate))
+              length = last - first
+              ramp = max(1, int(sample_rate * 0.012))
+              for index in range(length):
+                  envelope = 1.0
+                  if index < ramp:
+                      envelope = index / ramp
+                  elif index >= length - ramp:
+                      envelope = (length - index - 1) / ramp
+                  signal[first + index] += 0.58 * math.sin(
+                      2.0 * math.pi * frequency * index / sample_rate
+                  ) * max(0.0, envelope)
+          for value in signal:
+              samples.append(int(max(-1.0, min(1.0, value)) * 32767))
+          output = Path("android/app/src/main/res/raw/ryan_trip_alert.wav")
+          with wave.open(str(output), "wb") as sound:
+              sound.setnchannels(1)
+              sound.setsampwidth(2)
+              sound.setframerate(sample_rate)
+              sound.writeframes(samples.tobytes())
+          print("Original RYAN TAXI two-tone dispatch alert generated.")
+          PY
+
       - name: Restore RYAN TAXI files
         run: |
           cp /tmp/ryan/main.dart lib/main.dart

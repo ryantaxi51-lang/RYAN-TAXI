@@ -1,6 +1,6 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { defineSecret } = require("firebase-functions/params");
-const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
+const { onDocumentCreated, onDocumentUpdated } = require("firebase-functions/v2/firestore");
 const admin = require("firebase-admin");
 const nodemailer = require("nodemailer");
 const crypto = require("crypto");
@@ -197,6 +197,66 @@ exports.resetDriverPassword = onCall(
   }
 );
 
+
+// Push a high-priority audible dispatch alert to the assigned driver.
+exports.notifyDriverOfNewTrip = onDocumentCreated(
+  { document: "trips/{tripId}", region: REGION },
+  async (event) => {
+    const snapshot = event.data;
+    if (!snapshot) return;
+
+    const trip = snapshot.data();
+    if (trip.status !== "requested") return;
+
+    const driverId = clean(trip.driverId, 128);
+    const tripId = clean(event.params.tripId, 128);
+    if (!driverId || !tripId) return;
+
+    const tokenRef = db.collection("driverPushTokens").doc(driverId);
+    const tokenSnapshot = await tokenRef.get();
+    const token = clean(tokenSnapshot.data()?.token, 4096);
+    if (!token) {
+      console.log("No registered push token for assigned driver:", driverId);
+      return;
+    }
+
+    const passengerName = clean(trip.passengerName, 80) || "Rakaab cusub";
+    try {
+      const messageId = await admin.messaging().send({
+        token,
+        notification: {
+          title: "DALAB CUSUB • RYAN TAXI",
+          body: passengerName + " ayaa kuu soo diray dalab cusub. Fur app-ka si aad uga jawaabto.",
+        },
+        data: {
+          type: "trip_request",
+          tripId,
+          driverId,
+        },
+        android: {
+          priority: "high",
+          ttl: 60 * 1000,
+          notification: {
+            channelId: "ryan_trip_requests_v1",
+            sound: "ryan_trip_alert",
+            priority: "max",
+            defaultVibrateTimings: true,
+            visibility: "public",
+          },
+        },
+      });
+      console.log("Trip request push sent:", tripId, messageId);
+    } catch (error) {
+      if ([
+        "messaging/invalid-registration-token",
+        "messaging/registration-token-not-registered",
+      ].includes(error.code)) {
+        await tokenRef.delete().catch(() => {});
+      }
+      console.error("Trip request push failed:", tripId, error.code || error.message);
+    }
+  }
+);
 
 exports.recordTripCommission = onDocumentUpdated(
   { document: "trips/{tripId}", region: REGION },

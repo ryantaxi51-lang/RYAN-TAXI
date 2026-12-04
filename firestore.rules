@@ -6,6 +6,19 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == "hXMwa0PlTSZ5Bea29qacQHRBdMc2";
     }
 
+    match /driverPushTokens/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['token', 'platform', 'updatedAt'])
+        && request.resource.data.token is string
+        && request.resource.data.token.size() > 0
+        && request.resource.data.token.size() <= 4096
+        && request.resource.data.platform == 'android'
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
     match /drivers/{uid} {
       // Driver accounts and profiles are created only by the trusted Admin SDK.
       allow create: if isAdmin();
