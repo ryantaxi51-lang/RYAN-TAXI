@@ -276,7 +276,7 @@ jobs:
               dependency = "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'"
 
           if flag not in content:
-              pattern = r"(compileOptions\s*\{)(.*?)(\n\s*\\})"
+              pattern = r"(compileOptions\s*\{)(.*?)(\n\s*\})"
               updated, count = re.subn(
                   pattern,
                   lambda m: m.group(1) + m.group(2) + "\n        " + flag + m.group(3),
@@ -289,7 +289,7 @@ jobs:
               content = updated
 
           if dependency not in content:
-              pattern = r"(dependencies\s*\{)(.*?)(\n\\})"
+              pattern = r"(dependencies\s*\{)(.*?)(\n\})"
               updated, count = re.subn(
                   pattern,
                   lambda m: m.group(1) + m.group(2) + "\n    " + dependency + m.group(3),
