@@ -69,7 +69,10 @@ Future<Map<String, dynamic>?> findServiceArea(double latitude, double longitude)
 
 final db = FirebaseFirestore.instance;
 final auth = FirebaseAuth.instance;
-final rtdb = FirebaseDatabase.instance;
+final rtdb = FirebaseDatabase.instanceFor(
+  app: Firebase.app(),
+  databaseURL: 'https://ryan-taxi-default-rtdb.europe-west1.firebasedatabase.app',
+);
 
 String money(num amount) => 'SLSH ${amount.toStringAsFixed(0)}';
 
