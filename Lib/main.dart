@@ -1727,19 +1727,25 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       // acknowledgement. The actual presence writes below remain required.
       locationRef.onDisconnect().remove().then((_) {}, onError: (_) {});
 
-      // Publish live GPS and driver availability together to reduce latency.
-      await Future.wait([
-        locationRef.set({
-          'latitude': position.latitude,
-          'longitude': position.longitude,
-          'vehicleType': driverVehicleType,
-          'cityId': driverCityId,
-          'updatedAt': ServerValue.timestamp,
-        }).timeout(const Duration(seconds: 6)),
+      // RTDB is the live-presence source used by passenger maps.
+      // Do not make driver availability depend on a slower Firestore profile write.
+      await locationRef.set({
+        'latitude': position.latitude,
+        'longitude': position.longitude,
+        'vehicleType': driverVehicleType,
+        'cityId': driverCityId,
+        'updatedAt': ServerValue.timestamp,
+      }).timeout(const Duration(seconds: 10));
+
+      // Keep the Firestore profile mirror in sync, but never block ONLINE
+      // confirmation or delete a valid RTDB presence if this secondary write is slow.
+      unawaited(
         db.collection('drivers').doc(widget.driverId).update({
           'online': true,
-        }).timeout(const Duration(seconds: 6)),
-      ]).timeout(const Duration(seconds: 7));
+        }).timeout(const Duration(seconds: 15)).catchError((error) {
+          debugPrint('Driver online profile mirror failed: $error');
+        }),
+      );
 
       if (!mounted) return;
       _startPositionUpdates(driverVehicleType!, driverCityId);
