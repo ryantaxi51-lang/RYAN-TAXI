@@ -1,8 +1,10 @@
 // RYAN TAXI: city-specific distance and waiting fares; no base fare.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -897,6 +899,28 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
         'status': 'requested',
         'requestedAt': FieldValue.serverTimestamp(),
       });
+
+      // Ask the Cloudflare Worker to send the driver's trip notification.
+      // A push failure must not undo a successfully-created trip.
+      try {
+        final idToken = await passenger.getIdToken();
+        if (idToken == null || idToken.isEmpty) {
+          throw Exception('Firebase login token lama helin.');
+        }
+        final pushResponse = await http.post(
+          Uri.parse('https://ryan-taxi-push.cabdihakiimjaamac112.workers.dev'),
+          headers: {
+            'Authorization': 'Bearer $idToken',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode({'tripId': trip.id}),
+        ).timeout(const Duration(seconds: 15));
+        if (pushResponse.statusCode != 200) {
+          debugPrint('RYAN TAXI push request failed: ${pushResponse.statusCode} ${pushResponse.body}');
+        }
+      } catch (pushError) {
+        debugPrint('RYAN TAXI push request error: $pushError');
+      }
 
       if (!mounted) return;
       setState(() {
