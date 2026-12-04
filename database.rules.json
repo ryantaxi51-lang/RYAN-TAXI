@@ -6,12 +6,18 @@
       ".read": "auth != null",
       "$uid": {
         ".write": "auth != null && ((auth.uid === $uid && root.child('driverStatus').child($uid).val() === 'approved') || auth.uid === 'hXMwa0PlTSZ5Bea29qacQHRBdMc2')",
-        ".validate": "newData.hasChildren(['latitude','longitude','updatedAt'])",
+        ".validate": "newData.hasChildren(['latitude','longitude','vehicleType','cityId','updatedAt'])",
         "latitude": {
           ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
         },
         "longitude": {
           ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+        },
+        "vehicleType": {
+          ".validate": "newData.isString() && (newData.val() === 'taxi' || newData.val() === 'bajaj')"
+        },
+        "cityId": {
+          ".validate": "newData.isString() && newData.val().length > 0"
         },
         "updatedAt": {
           ".validate": "newData.isNumber()"
