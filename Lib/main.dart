@@ -747,8 +747,10 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
           point: LatLng(lat, lng),
           width: 55,
           height: 55,
-          child: const Icon(
-            Icons.local_taxi,
+          child: Icon(
+            data['vehicleType']?.toString() == 'bajaj'
+                ? Icons.electric_rickshaw
+                : Icons.local_taxi,
             color: Colors.yellow,
             size: 38,
           ),
@@ -872,16 +874,26 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                     const Center(child: Text('Dooro gaadhiga aad rabto',
                       style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700))),
                     const SizedBox(height: 14),
-                    _vehicleChoice(
-                      title: 'RYAN TAXI', icon: Icons.local_taxi,
-                      selected: selectedVehicle == 'taxi',
-                      onTap: () => setState(() => selectedVehicle = 'taxi'),
-                    ),
-                    const SizedBox(height: 9),
-                    _vehicleChoice(
-                      title: 'BAJAAJ', icon: Icons.electric_rickshaw,
-                      selected: selectedVehicle == 'bajaj',
-                      onTap: () => setState(() => selectedVehicle = 'bajaj'),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _vehicleChoice(
+                            title: 'RYAN TAXI',
+                            icon: Icons.local_taxi,
+                            selected: selectedVehicle == 'taxi',
+                            onTap: () => setState(() => selectedVehicle = 'taxi'),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _vehicleChoice(
+                            title: 'BAJAAJ',
+                            icon: Icons.electric_rickshaw,
+                            selected: selectedVehicle == 'bajaj',
+                            onTap: () => setState(() => selectedVehicle = 'bajaj'),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 16),
                     Row(children: [
@@ -941,26 +953,45 @@ Widget _vehicleChoice({
   required bool selected,
   required VoidCallback onTap,
 }) {
-  return Material(
-    color: selected ? green : const Color(0xEE263238),
-    borderRadius: BorderRadius.circular(14),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: Colors.white, size: 22),
-            const SizedBox(width: 7),
-            Flexible(
-              child: Text(title, overflow: TextOverflow.ellipsis,
+  return AnimatedContainer(
+    duration: const Duration(milliseconds: 180),
+    decoration: BoxDecoration(
+      color: selected ? green : const Color(0xEE263238),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(
+        color: selected ? Colors.white70 : Colors.white12,
+        width: selected ? 1.5 : 1,
+      ),
+      boxShadow: selected
+          ? [BoxShadow(color: green.withOpacity(0.22), blurRadius: 12, spreadRadius: 1)]
+          : const [],
+    ),
+    child: Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 13),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: Colors.white, size: 30),
+              const SizedBox(height: 7),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
                 style: const TextStyle(
-                  color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13,
-                )),
-            ),
-          ],
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     ),
