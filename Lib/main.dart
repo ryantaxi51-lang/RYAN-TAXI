@@ -29,6 +29,9 @@ const adminUsername = 'ryanadmin';
 
 const double farePerKm = 7000;
 
+// Injected by GitHub Actions at APK build time; public Mapbox token is client-side.
+const String mapboxAccessToken = String.fromEnvironment('MAPBOX_ACCESS_TOKEN');
+
 // Xarunta Hargeysa
 const LatLng hargeisaCenter = LatLng(9.5624, 44.0770);
 
@@ -796,7 +799,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                 ),
                 children: [
                   TileLayer(
-                    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    urlTemplate: 'https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/256/{z}/{x}/{y}?access_token=$mapboxAccessToken',
                     userAgentPackageName: 'com.ryantaxi.ryan_taxi',
                   ),
                   MarkerLayer(markers: buildMarkers()),
@@ -1152,7 +1155,7 @@ class PassengerTripStatus extends StatelessWidget {
                           ),
                           children: [
                             TileLayer(
-                              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                              urlTemplate: 'https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/256/{z}/{x}/{y}?access_token=$mapboxAccessToken',
                               userAgentPackageName: 'com.ryantaxi.ryan_taxi',
                             ),
                             MarkerLayer(markers: [
@@ -2686,7 +2689,7 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                                 ),
                                 children: [
                                   TileLayer(
-                                    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                    urlTemplate: 'https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/256/{z}/{x}/{y}?access_token=$mapboxAccessToken',
                                     userAgentPackageName: 'com.ryantaxi.ryan_taxi',
                                   ),
                                   MarkerLayer(markers: [
@@ -3462,7 +3465,7 @@ class AdminLiveMap extends StatelessWidget {
                       children: [
                         TileLayer(
                           urlTemplate:
-                              'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                              'https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/256/{z}/{x}/{y}?access_token=$mapboxAccessToken',
                           userAgentPackageName: 'com.ryantaxi.ryan_taxi',
                         ),
                         MarkerLayer(markers: markers),

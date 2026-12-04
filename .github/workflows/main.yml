@@ -222,8 +222,10 @@ jobs:
       - name: Build update-compatible debug APK
         env:
           BUILD_NUMBER: ${{ github.run_number }}
+          MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
         run: |
           flutter build apk --debug \
+            --dart-define=MAPBOX_ACCESS_TOKEN="$MAPBOX_ACCESS_TOKEN" \
             --build-name="1.0.${BUILD_NUMBER}" \
             --build-number="${BUILD_NUMBER}"
 
