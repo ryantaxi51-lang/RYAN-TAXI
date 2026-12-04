@@ -157,6 +157,12 @@ class RyanTaxiDriverLocationTaskHandler extends TaskHandler {
   }
 
   @override
+  Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
+    // The foreground task is shutting down; stop scheduling location updates.
+    _ready = false;
+  }
+
+  @override
   void onRepeatEvent(DateTime timestamp) {
     if (!_ready) {
       unawaited(_initialize());
