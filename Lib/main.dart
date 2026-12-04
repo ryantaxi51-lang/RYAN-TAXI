@@ -1623,103 +1623,136 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   Future<void> goOnline() async {
     if (loading || online) return;
 
-    setState(() => loading = true);
-    String stage = 'hubinta oggolaanshaha';
+    // Show the driver's requested state immediately; Firebase confirmation
+    // continues in the background and rolls the UI back if it fails.
+    setState(() {
+      online = true;
+      loading = true;
+    });
+    String stage = 'hubinta akoonka';
 
     try {
       final driverProfile = await db
           .collection('drivers')
           .doc(widget.driverId)
           .get()
-          .timeout(const Duration(seconds: 10));
+          .timeout(const Duration(seconds: 6));
 
+      final driverData = driverProfile.data();
       if (!driverProfile.exists ||
-          driverProfile.data()?['status']?.toString() != 'approved') {
+          driverData?['status']?.toString() != 'approved') {
         throw Exception('Akoonka darawalka lama ansixin ama waa la hakiyey. La xiriir maamulka.');
       }
-      final driverVehicleType = driverProfile.data()?['vehicleType']?.toString();
+
+      final driverVehicleType = driverData?['vehicleType']?.toString();
       if (driverVehicleType != 'taxi' && driverVehicleType != 'bajaj') {
         throw Exception('Nooca gaariga akoonkaaga laguma darin. Maamulka ha kuu doorto TAXI ama BAJAAJ.');
       }
-      final driverCityId = driverProfile.data()?['cityId']?.toString() ?? '';
+      final driverCityId = driverData?['cityId']?.toString() ?? '';
       if (driverCityId.isEmpty) {
         throw Exception('Magaalada laguu xilsaaray maqan tahay. La xiriir maamulka.');
       }
-      final serviceArea = await db.collection('serviceAreas').doc(driverCityId).get();
+
+      stage = 'hubinta magaalada iyo GPS-ka';
+      if (!await checkLocationPermission()) {
+        throw Exception('App-ka u oggolow Location, GPS-kana daar.');
+      }
+
+      // Check the city and obtain a recent cached GPS fix in parallel.
+      final results = await Future.wait<dynamic>([
+        db.collection('serviceAreas').doc(driverCityId).get()
+            .timeout(const Duration(seconds: 6)),
+        Geolocator.getLastKnownPosition(),
+      ]).timeout(const Duration(seconds: 7));
+
+      final serviceArea = results[0] as DocumentSnapshot<Map<String, dynamic>>;
       if (!serviceArea.exists || serviceArea.data()?['enabled'] != true) {
         throw Exception('Magaaladaada hadda adeegga RYAN TAXI kama furna.');
       }
 
-      stage = 'hubinta GPS-ka';
-      if (!await checkLocationPermission()) return;
+      Position? position = results[1] as Position?;
+      final cachedIsFresh = position != null &&
+          DateTime.now().difference(position.timestamp).inSeconds.abs() <= 120;
 
-      stage = 'helitaanka goobta GPS-ka';
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 12),
-        ),
-      ).timeout(const Duration(seconds: 14));
-
-      stage = 'diyaarinta nadiifinta ONLINE';
-      // Register automatic cleanup as best-effort. A slow onDisconnect
-      // acknowledgement must not prevent the driver from going ONLINE.
-      try {
-        await locationRef.onDisconnect().remove()
-            .timeout(const Duration(seconds: 3));
-      } catch (_) {
-        // Continue: live location write below is the critical operation.
+      if (!cachedIsFresh) {
+        stage = 'helitaanka GPS cusub';
+        position = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 8),
+          ),
+        ).timeout(const Duration(seconds: 9));
       }
 
-      stage = 'dirista goobta Firebase';
-      await locationRef.set({
-        'latitude': position.latitude,
-        'longitude': position.longitude,
-        'vehicleType': driverVehicleType,
-        'cityId': driverCityId,
-        'updatedAt': ServerValue.timestamp,
-      }).timeout(const Duration(seconds: 8));
+      if (position == null) {
+        throw Exception('GPS-ka goob sax ah ma helin. Dib u daar Location.');
+      }
 
-      stage = 'cusboonaysiinta xaaladda darawalka';
-      await db.collection('drivers').doc(widget.driverId).update({
-        'online': true,
-      }).timeout(const Duration(seconds: 8));
+      stage = 'dirista xogta ONLINE';
+      // Register disconnect cleanup without making the driver wait for its
+      // acknowledgement. The actual presence writes below remain required.
+      locationRef.onDisconnect().remove().then((_) {}, onError: (_) {});
 
-      if (mounted) setState(() => online = true);
+      // Publish live GPS and driver availability together to reduce latency.
+      await Future.wait([
+        locationRef.set({
+          'latitude': position.latitude,
+          'longitude': position.longitude,
+          'vehicleType': driverVehicleType,
+          'cityId': driverCityId,
+          'updatedAt': ServerValue.timestamp,
+        }).timeout(const Duration(seconds: 6)),
+        db.collection('drivers').doc(widget.driverId).update({
+          'online': true,
+        }).timeout(const Duration(seconds: 6)),
+      ]).timeout(const Duration(seconds: 7));
+
+      if (!mounted) return;
       _startPositionUpdates(driverVehicleType!, driverCityId);
       showMessage('Waxaad hadda tahay ONLINE.');
     } catch (e) {
-      // Nadiifin gaaban; fashilkeedu ma xannibayo shaashadda.
+      // If Firebase rejects the request, do not leave a false ONLINE state.
+      if (mounted) setState(() => online = false);
       try {
-        await locationRef.remove().timeout(const Duration(seconds: 2));
+        await Future.wait([
+          locationRef.remove().timeout(const Duration(seconds: 2)),
+          db.collection('drivers').doc(widget.driverId).update({
+            'online': false,
+          }).timeout(const Duration(seconds: 2)),
+        ]).timeout(const Duration(seconds: 3));
       } catch (_) {}
-      try {
-        await db.collection('drivers').doc(widget.driverId).update({
-          'online': false,
-        }).timeout(const Duration(seconds: 2));
-      } catch (_) {}
-      showMessage('ONLINE wuu fashilmay ($stage). Hubi internet-ka, GPS-ka iyo oggolaanshaha Location. Faahfaahin: $e');
+      showMessage('ONLINE lama xaqiijin ($stage): $e');
     } finally {
       if (mounted) setState(() => loading = false);
     }
   }
+
   Future<void> goOffline() async {
+    // OFFLINE is reflected on screen immediately; Firebase cleanup runs after.
     if (mounted) {
       setState(() {
         online = false;
         loading = false;
       });
     }
-    await positionSubscription?.cancel().timeout(const Duration(seconds: 2));
+
+    final subscription = positionSubscription;
     positionSubscription = null;
+
     try {
-      await locationRef.remove().timeout(const Duration(seconds: 3));
+      await subscription?.cancel().timeout(const Duration(seconds: 2));
     } catch (_) {}
+
     try {
-      await db.collection('drivers').doc(widget.driverId).update({
-        'online': false,
-      }).timeout(const Duration(seconds: 3));
-    } catch (_) {}
+      await Future.wait([
+        locationRef.remove().timeout(const Duration(seconds: 4)),
+        db.collection('drivers').doc(widget.driverId).update({
+          'online': false,
+        }).timeout(const Duration(seconds: 4)),
+      ]).timeout(const Duration(seconds: 5));
+    } catch (e) {
+      showMessage('Shaashaddu OFFLINE ayay noqotay, balse Firebase wali lama xaqiijin: $e');
+    }
   }
 
   Future<void> logout() async {
