@@ -1018,7 +1018,10 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       );
     }
 
-    for (final entry in onlineDrivers.entries) {
+    final visibleDrivers = nearestDriverId == null
+        ? onlineDrivers.entries
+        : onlineDrivers.entries.where((entry) => entry.key == nearestDriverId);
+    for (final entry in visibleDrivers) {
       final data = entry.value;
       final lat = (data['latitude'] as num).toDouble();
       final lng = (data['longitude'] as num).toDouble();
@@ -1036,6 +1039,32 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     }
 
     return markers;
+  }
+
+  Future<void> _cancelRequestedTrip(String tripId) async {
+    try {
+      await db.runTransaction((transaction) async {
+        final ref = db.collection('trips').doc(tripId);
+        final snapshot = await transaction.get(ref);
+        final data = snapshot.data();
+        if (!snapshot.exists || data == null ||
+            data['passengerUid'] != auth.currentUser?.uid ||
+            data['status'] != 'requested') {
+          throw Exception('Dalabkan mar dambe lama joojin karo.');
+        }
+        transaction.update(ref, {
+          'status': 'cancelled',
+          'cancelledBy': 'passenger',
+          'cancelledAt': FieldValue.serverTimestamp(),
+        });
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Dalabka lama joojin: $e')),
+        );
+      }
+    }
   }
 
   Future<void> logout() async {
@@ -1132,14 +1161,27 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                   .where('passengerUid', isEqualTo: auth.currentUser?.uid ?? '')
                   .snapshots(),
               builder: (context, tripSnapshot) {
-                final hasActiveTrip = (tripSnapshot.data?.docs ?? []).any((doc) =>
-                    ['requested', 'accepted', 'ongoing'].contains(doc.data()['status']));
+                final tripDocs = [...(tripSnapshot.data?.docs ?? [])];
+                tripDocs.sort((a, b) {
+                  final at = a.data()['requestedAt'];
+                  final bt = b.data()['requestedAt'];
+                  final am = at is Timestamp ? at.millisecondsSinceEpoch : 0;
+                  final bm = bt is Timestamp ? bt.millisecondsSinceEpoch : 0;
+                  return bm.compareTo(am);
+                });
+                final activeDoc = tripDocs.cast<QueryDocumentSnapshot<Map<String, dynamic>>?>().firstWhere(
+                  (doc) => doc != null &&
+                      ['requested', 'accepted', 'ongoing'].contains(doc.data()['status']),
+                  orElse: () => null,
+                );
+                final activeStatus = activeDoc?.data()['status']?.toString();
+                final hasActiveTrip = activeDoc != null;
                 return DraggableScrollableSheet(
-              initialChildSize: 0.45,
-              minChildSize: 0.36,
-              maxChildSize: 0.72,
+              initialChildSize: activeStatus == 'requested' ? 0.52 : 0.45,
+              minChildSize: 0.40,
+              maxChildSize: 0.76,
               snap: true,
-              snapSizes: const [0.45, 0.72],
+              snapSizes: const [0.52, 0.76],
               builder: (c, controller) => Container(
                 decoration: const BoxDecoration(
                   color: Color(0xFF191919),
@@ -1155,6 +1197,44 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                       decoration: BoxDecoration(color: Colors.white70, borderRadius: BorderRadius.circular(10)),
                     )),
                     const SizedBox(height: 10),
+                    if (activeStatus == 'requested') ...[
+                      const SizedBox(height: 22),
+                      const Text(
+                        'Looking for a nearby driver',
+                        style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 24),
+                      Row(
+                        children: List.generate(4, (index) => Expanded(
+                          child: Container(
+                            height: 10,
+                            margin: EdgeInsets.only(right: index == 3 ? 0 : 10),
+                            decoration: BoxDecoration(
+                              color: index == 0 ? green : const Color(0xFFB8E8C8),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                          ),
+                        )),
+                      ),
+                      const SizedBox(height: 58),
+                      const Center(
+                        child: Icon(Icons.directions_car_filled_rounded, size: 94, color: Colors.white),
+                      ),
+                      const SizedBox(height: 48),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 58,
+                        child: ElevatedButton(
+                          onPressed: activeDoc == null ? null : () => _cancelRequestedTrip(activeDoc.id),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFE91E4D),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(32)),
+                          ),
+                          child: const Text('Cancel trip', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                        ),
+                      ),
+                    ],
                     if (!hasActiveTrip) ...[
                     const Center(child: Text('Dooro gaadhiga aad rabto',
                       style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700))),
@@ -1391,8 +1471,8 @@ class _PassengerTripStatusState extends State<PassengerTripStatus> {
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: card,
-        title: const Text('Macmiil safarkaagu wuu dhammaaday',
+        backgroundColor: const Color(0xFF191919),
+        title: const Text('Macmiil safar kaagu wuu dhammaaday',
           textAlign: TextAlign.center,
           style: TextStyle(color: green, fontWeight: FontWeight.w900)),
         content: Column(
