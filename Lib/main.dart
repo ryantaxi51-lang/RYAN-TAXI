@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
@@ -10,6 +11,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_database/firebase_database.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
@@ -2148,6 +2151,19 @@ class _PassengerTripStatusState extends State<PassengerTripStatus> {
                   ),
                   const Divider(),
                   const Text('XOGTA DARAWALKA', style: TextStyle(fontWeight: FontWeight.bold, color: green)),
+                  Center(
+                    child: CircleAvatar(
+                      radius: 42,
+                      backgroundColor: const Color(0xFF203B4B),
+                      backgroundImage: (trip['driverPhotoUrl']?.toString().isNotEmpty == true)
+                          ? NetworkImage(trip['driverPhotoUrl'].toString())
+                          : null,
+                      child: (trip['driverPhotoUrl']?.toString().isNotEmpty == true)
+                          ? null
+                          : const Icon(Icons.person, color: Colors.white70, size: 42),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   Text('Magaca: ${trip['driverName'] ?? 'Darawal'}'),
                   Text('Telefoon: ${trip['driverPhone'] ?? '—'}'),
                   Text('Nooca gaadhiga: ${trip['vehicleType'] == 'bajaj' ? 'BAJAAJ' : 'TAXI'}'),
@@ -3367,6 +3383,7 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
           'driverPhone': driverData['phone']?.toString() ?? '',
           'driverVehicle': driverData['vehicle']?.toString() ?? '',
           'driverPlate': driverData['plate']?.toString() ?? '',
+          'driverPhotoUrl': driverData['profilePhotoUrl']?.toString() ?? '',
           'respondedAt': FieldValue.serverTimestamp(),
         });
       });
@@ -4409,6 +4426,21 @@ class _AddDriverFormState extends State<AddDriverForm> {
   String selectedDriverVehicleType = 'taxi';
   String selectedDriverCityId = 'hargeisa';
   bool loading = false;
+  XFile? selectedDriverPhoto;
+  final ImagePicker imagePicker = ImagePicker();
+
+  Future<void> pickDriverPhoto() async {
+    try {
+      final image = await imagePicker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 82,
+        maxWidth: 1200,
+      );
+      if (image != null && mounted) setState(() => selectedDriverPhoto = image);
+    } catch (e) {
+      message('Sawirka lama dooran karin: $e');
+    }
+  }
 
   void message(String value) {
     if (!mounted) return;
@@ -4423,8 +4455,8 @@ class _AddDriverFormState extends State<AddDriverForm> {
     final carPlate = plate.text.trim();
 
     if (driverName.isEmpty || car.isEmpty || carPlate.isEmpty ||
-        digits.length < 11 || digits.length > 13) {
-      message('Fadlan buuxi magaca, telefoon sax ah, gaariga iyo taarikada.');
+        selectedDriverPhoto == null || digits.length < 11 || digits.length > 13) {
+      message('Fadlan buuxi xogta darawalka oo dooro sawirkiisa.');
       return;
     }
     if (auth.currentUser?.uid != adminUid) {
@@ -4468,8 +4500,17 @@ class _AddDriverFormState extends State<AddDriverForm> {
         throw Exception('Akoonka darawalka lama abuuri karin.');
       }
 
+      final photoRef = FirebaseStorage.instance
+          .ref('driver_profiles/${createdUser.uid}/profile.jpg');
+      final photoTask = await photoRef.putFile(
+        File(selectedDriverPhoto!.path),
+        SettableMetadata(contentType: 'image/jpeg'),
+      ).timeout(const Duration(seconds: 60));
+      final profilePhotoUrl = await photoTask.ref.getDownloadURL();
+
       await db.collection('drivers').doc(createdUser.uid).set({
         'uid': createdUser.uid,
+        'profilePhotoUrl': profilePhotoUrl,
         'name': driverName,
         'phone': normalizedPhone,
         'authEmail': loginEmail,
@@ -4500,6 +4541,7 @@ class _AddDriverFormState extends State<AddDriverForm> {
       phone.clear();
       vehicle.clear();
       plate.clear();
+      if (mounted) setState(() => selectedDriverPhoto = null);
 
       if (!mounted) return;
       await showDialog<void>(
@@ -4623,6 +4665,32 @@ class _AddDriverFormState extends State<AddDriverForm> {
             ),
             const SizedBox(height: 12),
             field('PLATE NUMBER', plate, Icons.confirmation_number),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 34,
+                  backgroundColor: const Color(0xFF203B4B),
+                  backgroundImage: selectedDriverPhoto == null
+                      ? null
+                      : FileImage(File(selectedDriverPhoto!.path)),
+                  child: selectedDriverPhoto == null
+                      ? const Icon(Icons.person, color: Colors.white70, size: 34)
+                      : null,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: loading ? null : pickDriverPhoto,
+                    icon: const Icon(Icons.add_a_photo),
+                    label: Text(selectedDriverPhoto == null
+                        ? 'DOORO SAWIRKA DARAWALKA'
+                        : 'BEDDEL SAWIRKA DARAWALKA'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
               height: 52,
