@@ -151,9 +151,14 @@ service cloud.firestore {
               && request.resource.data.status == 'accepted'
               && get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.get('commissionHold', false) != true
               && request.resource.data.diff(resource.data).affectedKeys()
-                  .hasOnly(['status', 'driverName', 'driverPhone', 'respondedAt'])
+                  .hasOnly([
+                    'status', 'driverName', 'driverPhone',
+                    'driverVehicle', 'driverPlate', 'respondedAt'
+                  ])
               && request.resource.data.driverName is string
               && request.resource.data.driverPhone is string
+              && request.resource.data.driverVehicle == get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.vehicle
+              && request.resource.data.driverPlate == get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.plate
               && request.resource.data.respondedAt == request.time
             )
             ||
@@ -276,6 +281,8 @@ service cloud.firestore {
     match /safetyAlerts/{alertId} {
       allow create: if signedIn()
         && request.resource.data.passengerUid == request.auth.uid
+        && request.resource.data.senderRole in ['passenger', 'driver']
+        && request.resource.data.senderName is string
         && request.resource.data.status == 'open'
         && request.resource.data.type == 'sos'
         && request.resource.data.latitude is number
@@ -286,9 +293,14 @@ service cloud.firestore {
         && request.resource.data.longitude <= 180
         && request.resource.data.createdAt == request.time
         && request.resource.data.keys().hasOnly([
-          'passengerUid', 'passengerPhone', 'tripId', 'driverId',
-          'driverName', 'latitude', 'longitude', 'status', 'type', 'createdAt'
-        ]);
+          'passengerUid', 'senderRole', 'senderName', 'passengerPhone',
+          'tripId', 'driverId', 'driverName', 'latitude', 'longitude',
+          'status', 'type', 'createdAt'
+        ])
+        && ((request.resource.data.senderRole == 'passenger'
+              && request.resource.data.tripId is string)
+            || (request.resource.data.senderRole == 'driver'
+              && request.resource.data.driverId == request.auth.uid));
       allow read, update, delete: if isAdmin();
     }
 

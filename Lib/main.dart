@@ -1129,7 +1129,14 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                 ),
               ),
             ),
-            DraggableScrollableSheet(
+            StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: db.collection('trips')
+                  .where('passengerUid', isEqualTo: auth.currentUser?.uid ?? '')
+                  .snapshots(),
+              builder: (context, tripSnapshot) {
+                final hasActiveTrip = (tripSnapshot.data?.docs ?? []).any((doc) =>
+                    ['requested', 'accepted', 'ongoing'].contains(doc.data()['status']));
+                return DraggableScrollableSheet(
               initialChildSize: 0.45,
               minChildSize: 0.36,
               maxChildSize: 0.72,
@@ -1150,6 +1157,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                       decoration: BoxDecoration(color: Colors.white70, borderRadius: BorderRadius.circular(10)),
                     )),
                     const SizedBox(height: 10),
+                    if (!hasActiveTrip) ...[
                     const Center(child: Text('Dooro gaadhiga aad rabto',
                       style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700))),
                     const SizedBox(height: 14),
@@ -1212,6 +1220,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                         style: const TextStyle(color: Colors.white70, fontSize: 12),
                       ),
                     ],
+                    ],
                     if (auth.currentUser != null) ...[
                       const SizedBox(height: 10),
                       PassengerTripStatus(passengerId: auth.currentUser!.uid),
@@ -1219,6 +1228,8 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                   ],
                 ),
               ),
+            );
+              },
             ),
           ],
         ),
@@ -1358,9 +1369,61 @@ Future<void> sendPassengerSos(
   }
 }
 
-class PassengerTripStatus extends StatelessWidget {
+class PassengerTripStatus extends StatefulWidget {
   final String passengerId;
   const PassengerTripStatus({super.key, required this.passengerId});
+
+  @override
+  State<PassengerTripStatus> createState() => _PassengerTripStatusState();
+}
+
+class _PassengerTripStatusState extends State<PassengerTripStatus> {
+  String? _shownCompletedTripId;
+  String? _dismissedCompletedTripId;
+
+  Future<void> _showCompletedSummary(
+    BuildContext context,
+    Map<String, dynamic> trip,
+    double pointsBalance,
+    String tripId,
+  ) async {
+    final km = (((trip['distanceMeters'] as num?)?.toDouble() ?? 0) / 1000)
+        .toStringAsFixed(2);
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: card,
+        title: const Text('Macmiil safarkaagu wuu dhammaaday',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: green, fontWeight: FontWeight.w900)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Masaafada lagu qaaday: $km KM'),
+            const SizedBox(height: 8),
+            Text('Lacagta safarka: ${money((trip['distanceFareSLSH'] as num?) ?? 0)}'),
+            const SizedBox(height: 8),
+            Text('Lacagta sugitaanka: ${money((trip['waitingFareSLSH'] as num?) ?? 0)}'),
+            const SizedBox(height: 8),
+            Text('Lacagta guud: ${money((trip['fareSLSH'] as num?) ?? 0)}'),
+            const SizedBox(height: 8),
+            Text('Dhibcaha aad heshay: ${pointsBalance.toStringAsFixed(2)}'),
+          ],
+        ),
+        actions: [
+          SizedBox(width: double.infinity,
+            child: ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              style: ElevatedButton.styleFrom(backgroundColor: green),
+              child: const Text('OK'),
+            )),
+        ],
+      ),
+    );
+    if (mounted) setState(() => _dismissedCompletedTripId = tripId);
+  }
 
   Future<void> cancelRequest(BuildContext context, String tripId) async {
     final confirm = await showDialog<bool>(
@@ -1416,7 +1479,7 @@ class PassengerTripStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: db.collection('trips')
-          .where('passengerUid', isEqualTo: passengerId)
+          .where('passengerUid', isEqualTo: widget.passengerId)
           .snapshots(),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
@@ -1445,6 +1508,17 @@ class PassengerTripStatus extends StatelessWidget {
             .where((d) => d.data()['status'] == 'completed')
             .fold<double>(0, (sum, d) =>
                 sum + ((d.data()['pointsEarned'] as num?)?.toDouble() ?? 0));
+        if (status == 'completed') {
+          final tripId = docs.first.id;
+          if (_dismissedCompletedTripId == tripId) return const SizedBox.shrink();
+          if (_shownCompletedTripId != tripId) {
+            _shownCompletedTripId = tripId;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _showCompletedSummary(context, trip, pointsBalance, tripId);
+            });
+          }
+          return const SizedBox.shrink();
+        }
         return Card(
           color: card,
           child: Padding(
@@ -1490,8 +1564,11 @@ class PassengerTripStatus extends StatelessWidget {
                             : pickup;
                         return FlutterMap(
                           options: MapOptions(
-                            initialCenter: driverPoint,
-                            initialZoom: 14,
+                            initialCenter: LatLng(
+                              (pickup.latitude + driverPoint.latitude) / 2,
+                              (pickup.longitude + driverPoint.longitude) / 2,
+                            ),
+                            initialZoom: 13,
                             minZoom: 10,
                             maxZoom: 18,
                           ),
@@ -1500,6 +1577,10 @@ class PassengerTripStatus extends StatelessWidget {
                               urlTemplate: 'https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/256/{z}/{x}/{y}?access_token=$mapboxAccessToken',
                               userAgentPackageName: 'com.ryantaxi.ryan_taxi',
                             ),
+                            if (hasDriverLocation)
+                              PolylineLayer(polylines: [
+                                Polyline(points: [pickup, driverPoint], strokeWidth: 4, color: green),
+                              ]),
                             MarkerLayer(markers: [
                               Marker(
                                 point: pickup,
@@ -1528,10 +1609,16 @@ class PassengerTripStatus extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 6),
+                  if (hasDriverLocation)
+                    Text(
+                      'Masaafada darawalka iyo rakaabka: ${Geolocator.distanceBetween(pickup.latitude, pickup.longitude, driverPoint.latitude, driverPoint.longitude).toStringAsFixed(0)} mitir',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 13, color: green, fontWeight: FontWeight.bold),
+                    ),
                   Text(
                     status == 'ongoing'
                         ? 'Goobta darawalka iyo dhaqdhaqaaqiisa GPS ayaa la cusboonaysiinayaa.'
-                        : 'Goobta lagaa qaadayo ayaa khariidadda ka muuqata.',
+                        : 'Goobta darawalka ayaa khariidadda ka muuqata.',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 12, color: Colors.white70),
                   ),
@@ -1539,6 +1626,9 @@ class PassengerTripStatus extends StatelessWidget {
                   const Text('XOGTA DARAWALKA', style: TextStyle(fontWeight: FontWeight.bold, color: green)),
                   Text('Magaca: ${trip['driverName'] ?? 'Darawal'}'),
                   Text('Telefoon: ${trip['driverPhone'] ?? '—'}'),
+                  Text('Nooca gaadhiga: ${trip['vehicleType'] == 'bajaj' ? 'BAJAAJ' : 'TAXI'}'),
+                  Text('Gaadhiga: ${trip['driverVehicle'] ?? '—'}'),
+                  Text('Taarikada: ${trip['driverPlate'] ?? '—'}'),
                   if ((trip['driverPhone'] ?? '').toString().isNotEmpty)
                     ElevatedButton.icon(
                       onPressed: () => callPhone(trip['driverPhone'].toString()),
@@ -2730,6 +2820,8 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
         'status': 'accepted',
         'driverName': driverData['name']?.toString() ?? 'Darawal',
         'driverPhone': driverData['phone']?.toString() ?? '',
+        'driverVehicle': driverData['vehicle']?.toString() ?? '',
+        'driverPlate': driverData['plate']?.toString() ?? '',
         'respondedAt': FieldValue.serverTimestamp(),
       });
       showMessage('Safarka waad aqbashay.');
