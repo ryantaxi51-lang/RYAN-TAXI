@@ -1519,6 +1519,18 @@ class _PassengerTripStatusState extends State<PassengerTripStatus> {
           }
           return const SizedBox.shrink();
         }
+        final hasPickup = trip['pickupLatitude'] is num &&
+            trip['pickupLongitude'] is num;
+        final pickup = LatLng(
+          (trip['pickupLatitude'] as num?)?.toDouble() ?? 0,
+          (trip['pickupLongitude'] as num?)?.toDouble() ?? 0,
+        );
+        final driverLat = (trip['lastLatitude'] as num?)?.toDouble();
+        final driverLng = (trip['lastLongitude'] as num?)?.toDouble();
+        final hasDriverLocation = driverLat != null && driverLng != null;
+        final driverPoint = hasDriverLocation
+            ? LatLng(driverLat, driverLng)
+            : pickup;
         return Card(
           color: card,
           child: Padding(
@@ -1544,25 +1556,13 @@ class _PassengerTripStatusState extends State<PassengerTripStatus> {
                   ),
                 ],
                 if ((status == 'accepted' || status == 'ongoing') &&
-                    trip['pickupLatitude'] is num &&
-                    trip['pickupLongitude'] is num) ...[
+                    hasPickup) ...[
                   const SizedBox(height: 10),
                   SizedBox(
                     height: 210,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(14),
-                      child: Builder(builder: (context) {
-                        final pickup = LatLng(
-                          (trip['pickupLatitude'] as num).toDouble(),
-                          (trip['pickupLongitude'] as num).toDouble(),
-                        );
-                        final driverLat = (trip['lastLatitude'] as num?)?.toDouble();
-                        final driverLng = (trip['lastLongitude'] as num?)?.toDouble();
-                        final hasDriverLocation = driverLat != null && driverLng != null;
-                        final driverPoint = hasDriverLocation
-                            ? LatLng(driverLat, driverLng)
-                            : pickup;
-                        return FlutterMap(
+                      child: FlutterMap(
                           options: MapOptions(
                             initialCenter: LatLng(
                               (pickup.latitude + driverPoint.latitude) / 2,
@@ -1604,8 +1604,6 @@ class _PassengerTripStatusState extends State<PassengerTripStatus> {
                               ],
                             ),
                           ],
-                        );
-                      }),
                     ),
                   ),
                   const SizedBox(height: 6),
