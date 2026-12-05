@@ -18,7 +18,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const String tripNotificationChannelId = 'ryan_trip_requests_v3';
+const String tripNotificationChannelId = 'ryan_trip_requests_v4';
 final FlutterLocalNotificationsPlugin tripNotifications =
     FlutterLocalNotificationsPlugin();
 
