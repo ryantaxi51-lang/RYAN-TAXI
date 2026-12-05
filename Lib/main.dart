@@ -885,11 +885,17 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     try {
       String? nearestId;
       double shortestDistance = double.infinity;
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
       for (final entry in onlineDrivers.entries) {
         if (entry.value['vehicleType']?.toString() != selectedVehicle) continue;
         if (entry.value['cityId']?.toString() != passengerCityId) continue;
-        final lat = (entry.value['latitude'] as num).toDouble();
-        final lng = (entry.value['longitude'] as num).toDouble();
+        final updatedAt = entry.value['updatedAt'];
+        if (updatedAt is! num || nowMs - updatedAt.toInt() > 120000) continue;
+        final latValue = entry.value['latitude'];
+        final lngValue = entry.value['longitude'];
+        if (latValue is! num || lngValue is! num) continue;
+        final lat = latValue.toDouble();
+        final lng = lngValue.toDouble();
         final distance = Geolocator.distanceBetween(
           passengerLocation!.latitude,
           passengerLocation!.longitude,
@@ -3456,6 +3462,28 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
           'forwardedAt': FieldValue.serverTimestamp(),
         });
       });
+
+      // Notify the newly assigned driver after the atomic reassignment.
+      // Notification failure must never roll back or hide the live trip request.
+      try {
+        final user = auth.currentUser;
+        final idToken = await user?.getIdToken();
+        if (idToken != null && idToken.isNotEmpty) {
+          final response = await http.post(
+            Uri.parse('https://ryan-taxi-push.cabdihakiimjaamac112.workers.dev'),
+            headers: {
+              'Authorization': 'Bearer $idToken',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({'tripId': tripId}),
+          ).timeout(const Duration(seconds: 12));
+          if (response.statusCode != 200) {
+            debugPrint('RYAN TAXI forwarded push failed: ${response.statusCode} ${response.body}');
+          }
+        }
+      } catch (pushError) {
+        debugPrint('RYAN TAXI forwarded push error: $pushError');
+      }
       showMessage('Dalabka waxaa loo gudbiyey darawal kale.');
     } catch (e) {
       showMessage('Dalabka lama gudbin: $e');
