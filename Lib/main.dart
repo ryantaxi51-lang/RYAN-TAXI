@@ -3435,8 +3435,6 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                           icon: const Icon(Icons.call),
                           label: const Text('WAC RAKAABKA'),
                         ),
-                      Text('Meesha laga qaadayo: ${data['pickupLatitude']}, ${data['pickupLongitude']}'),
-                      const Text('Meesha loo socdo: rakaabka iyo darawalku telefoon ayay ku heshiinayaan.'),
                       const SizedBox(height: 10),
                       Row(
                         children: [
