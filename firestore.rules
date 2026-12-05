@@ -274,6 +274,29 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    match /tripRatings/{tripId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'tripId', 'passengerUid', 'driverId', 'rating', 'comment', 'createdAt'
+        ])
+        && request.resource.data.tripId == tripId
+        && request.resource.data.passengerUid == request.auth.uid
+        && request.resource.data.driverId is string
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && request.resource.data.comment is string
+        && request.resource.data.comment.size() <= 500
+        && request.resource.data.createdAt == request.time
+        && get(/databases/$(database)/documents/trips/$(tripId)).data.status == 'completed'
+        && get(/databases/$(database)/documents/trips/$(tripId)).data.passengerUid == request.auth.uid
+        && get(/databases/$(database)/documents/trips/$(tripId)).data.driverId == request.resource.data.driverId;
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.passengerUid == request.auth.uid)
+        || (signedIn() && resource.data.driverId == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
     match /driverCommissions/{commissionId} {
       allow read: if isAdmin()
         || (signedIn() && resource.data.driverId == request.auth.uid);
