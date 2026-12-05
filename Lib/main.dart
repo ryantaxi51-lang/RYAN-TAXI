@@ -1366,6 +1366,8 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                     if (auth.currentUser != null) ...[
                       const SizedBox(height: 10),
                       PassengerTripStatus(passengerId: auth.currentUser!.uid),
+                      const SizedBox(height: 14),
+                      TripHistoryPanel(uid: auth.currentUser!.uid, forDriver: false),
                     ],
                   ],
                 ),
@@ -1508,6 +1510,138 @@ Future<void> sendPassengerSos(
         SnackBar(content: Text('SOS lama diri karin: $e')),
       );
     }
+  }
+}
+
+class TripHistoryPanel extends StatelessWidget {
+  final String uid;
+  final bool forDriver;
+
+  const TripHistoryPanel({super.key, required this.uid, required this.forDriver});
+
+  String _statusLabel(String status) {
+    switch (status) {
+      case 'requested': return 'Dalab la diray';
+      case 'accepted': return 'Darawal aqbalay';
+      case 'ongoing': return 'Safarku socdaa';
+      case 'completed': return 'Safar dhammaaday';
+      case 'cancelled': return 'Safar la joojiyey';
+      default: return status;
+    }
+  }
+
+  Color _statusColor(String status) {
+    switch (status) {
+      case 'completed': return green;
+      case 'ongoing':
+      case 'accepted': return Colors.lightBlueAccent;
+      case 'cancelled': return Colors.orangeAccent;
+      default: return Colors.white70;
+    }
+  }
+
+  String _dateLabel(Map<String, dynamic> data) {
+    final value = data['requestedAt'] ?? data['createdAt'] ?? data['endedAt'];
+    if (value is! Timestamp) return 'Waqtiga lama hayo';
+    final date = value.toDate().toLocal();
+    final day = date.day.toString().padLeft(2, '0');
+    final month = date.month.toString().padLeft(2, '0');
+    final hour = date.hour.toString().padLeft(2, '0');
+    final minute = date.minute.toString().padLeft(2, '0');
+    return '$day/$month/\${date.year} • $hour:$minute';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = forDriver
+        ? db.collection('trips').where('driverId', isEqualTo: uid).limit(50)
+        : db.collection('trips').where('passengerUid', isEqualTo: uid).limit(50);
+
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: query.snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return panel('TAARIIKHDA SAFARRADA',
+            Text('Taariikhda lama soo qaadi karo: \${snapshot.error}'));
+        }
+        if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+          return panel('TAARIIKHDA SAFARRADA',
+            const Center(child: Padding(
+              padding: EdgeInsets.all(18),
+              child: CircularProgressIndicator(),
+            )));
+        }
+
+        final docs = [...(snapshot.data?.docs ?? [])];
+        docs.sort((a, b) {
+          final av = a.data()['requestedAt'] ?? a.data()['createdAt'];
+          final bv = b.data()['requestedAt'] ?? b.data()['createdAt'];
+          final at = av is Timestamp ? av.millisecondsSinceEpoch : 0;
+          final bt = bv is Timestamp ? bv.millisecondsSinceEpoch : 0;
+          return bt.compareTo(at);
+        });
+
+        if (docs.isEmpty) {
+          return panel('TAARIIKHDA SAFARRADA',
+            const EmptyText('Weli safar taariikhda ku jira ma jiro.'));
+        }
+
+        return panel('TAARIIKHDA SAFARRADA', Column(
+          children: docs.map((doc) {
+            final data = doc.data();
+            final status = data['status']?.toString() ?? 'unknown';
+            final distance = data['distanceMeters'] is num
+                ? ((data['distanceMeters'] as num).toDouble() / 1000).toStringAsFixed(2)
+                : '0.00';
+            final fare = data['fareSLSH'] is num
+                ? money(data['fareSLSH'] as num)
+                : 'Qiime lama diiwaangelin';
+            final counterpart = forDriver
+                ? (data['passengerName']?.toString() ?? 'Rakaab')
+                : (data['driverName']?.toString().isNotEmpty == true
+                    ? data['driverName'].toString()
+                    : 'Darawal wali lama qoondeyn');
+            final phone = forDriver
+                ? (data['passengerPhone']?.toString() ?? '')
+                : (data['driverPhone']?.toString() ?? '');
+            final city = data['cityName']?.toString() ?? '';
+            final vehicle = data['vehicleType']?.toString() == 'bajaj'
+                ? 'BAJAAJ' : 'TAXI';
+
+            return Card(
+              color: const Color(0xFF1A2B3E),
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+                leading: CircleAvatar(
+                  backgroundColor: _statusColor(status).withOpacity(0.15),
+                  child: Icon(
+                    status == 'completed' ? Icons.check_circle
+                        : status == 'cancelled' ? Icons.cancel
+                        : Icons.local_taxi,
+                    color: _statusColor(status),
+                  ),
+                ),
+                title: Text(counterpart,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                subtitle: Text(
+                  [
+                    _statusLabel(status),
+                    _dateLabel(data),
+                    if (phone.isNotEmpty) phone,
+                    if (city.isNotEmpty) city,
+                    '$vehicle • $distance KM',
+                  ].join('\n'),
+                  style: const TextStyle(color: Colors.white60, height: 1.45, fontSize: 12),
+                ),
+                trailing: Text(fare, textAlign: TextAlign.end,
+                  style: const TextStyle(color: green, fontWeight: FontWeight.w800, fontSize: 12)),
+              ),
+            );
+          }).toList(),
+        ));
+      },
+    );
   }
 }
 
@@ -2757,6 +2891,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   ),
                   const SizedBox(height: 12),
                   DriverDailySummary(driverId: widget.driverId),
+                  const SizedBox(height: 12),
+                  TripHistoryPanel(uid: widget.driverId, forDriver: true),
                   const SizedBox(height: 10),
                   DriverCommissionPanel(driverId: widget.driverId),
                   const SizedBox(height: 14),
