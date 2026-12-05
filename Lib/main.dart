@@ -1617,22 +1617,6 @@ class _PassengerTripStatusState extends State<PassengerTripStatus> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(label, textAlign: TextAlign.center),
-                if (status == 'requested') ...[
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: () => cancelRequest(context, docs.first.id),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.red.shade300,
-                        side: BorderSide(color: Colors.red.shade400),
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                      ),
-                      icon: const Icon(Icons.cancel_outlined),
-                      label: const Text('KA NOQO DALABKA'),
-                    ),
-                  ),
-                ],
                 if ((status == 'accepted' || status == 'ongoing') &&
                     hasPickup) ...[
                   const SizedBox(height: 10),
