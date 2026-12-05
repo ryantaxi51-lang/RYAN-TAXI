@@ -1658,7 +1658,8 @@ class _TripHistoryPanelState extends State<TripHistoryPanel> {
             )));
         }
 
-        final docs = [...(snapshot.data?.docs ?? [])];
+        final List<QueryDocumentSnapshot<Map<String, dynamic>>> docs =
+            snapshot.data?.docs.toList() ?? <QueryDocumentSnapshot<Map<String, dynamic>>>[];
         docs.sort((a, b) {
           final at = _tripDate(a.data())?.millisecondsSinceEpoch ?? 0;
           final bt = _tripDate(b.data())?.millisecondsSinceEpoch ?? 0;
