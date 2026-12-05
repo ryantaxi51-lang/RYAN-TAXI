@@ -18,7 +18,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const String tripNotificationChannelId = 'ryan_trip_requests_v1';
+const String tripNotificationChannelId = 'ryan_trip_requests_v2';
 final FlutterLocalNotificationsPlugin tripNotifications =
     FlutterLocalNotificationsPlugin();
 
@@ -45,11 +45,16 @@ Future<void> initializeTripNotifications() async {
 
   FirebaseMessaging.onMessage.listen((RemoteMessage message) {
     final notification = message.notification;
-    if (notification == null) return;
+    final title = notification?.title ??
+        message.data['title']?.toString() ??
+        'DALAB CUSUB • RYAN TAXI';
+    final body = notification?.body ??
+        message.data['body']?.toString() ??
+        'Rakaab cusub ayaa kuu soo diray dalab.';
     unawaited(tripNotifications.show(
-      message.hashCode,
-      notification.title ?? 'DALAB CUSUB • RYAN TAXI',
-      notification.body ?? 'Rakaab cusub ayaa kuu soo diray dalab.',
+      message.messageId?.hashCode ?? message.hashCode,
+      title,
+      body,
       const NotificationDetails(
         android: AndroidNotificationDetails(
           tripNotificationChannelId,
@@ -60,6 +65,10 @@ Future<void> initializeTripNotifications() async {
           playSound: true,
           sound: RawResourceAndroidNotificationSound('ryan_trip_alert'),
           enableVibration: true,
+          category: AndroidNotificationCategory.call,
+          audioAttributesUsage: AudioAttributesUsage.alarm,
+          visibility: NotificationVisibility.public,
+          ticker: 'DALAB CUSUB • RYAN TAXI',
         ),
       ),
     ));
@@ -1713,6 +1722,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         debugPrint('RYAN TAXI trip notifications permission denied.');
         return;
       }
+      final androidNotifications = tripNotifications
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+      await androidNotifications?.requestNotificationsPermission();
       final token = await FirebaseMessaging.instance.getToken();
       if (token != null) await _saveDriverPushToken(token);
       _pushTokenSubscription ??=
