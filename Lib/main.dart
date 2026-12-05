@@ -2973,6 +2973,8 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
         'driverId': nextDriverId,
         'driverName': '',
         'driverPhone': '',
+        'driverVehicle': '',
+        'driverPlate': '',
         'forwardedDriverIds': FieldValue.arrayUnion([widget.driverId]),
         'forwardedAt': FieldValue.serverTimestamp(),
       });
