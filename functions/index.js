@@ -314,3 +314,225 @@ exports.recordTripCommission = onDocumentUpdated(
     });
   }
 );
+
+
+// Server-authoritative 15-second dispatch expiry.
+// Cloud Tasks runs even when the assigned driver's app is backgrounded or closed.
+const { getFunctions } = require("firebase-admin/functions");
+const { onTaskDispatched } = require("firebase-functions/v2/tasks");
+const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
+
+const DISPATCH_RESPONSE_MS = 15 * 1000;
+const ONLINE_LOCATION_MAX_AGE_MS = 120 * 1000;
+const ONLINE_DRIVERS_URL = "https://ryan-taxi-default-rtdb.europe-west1.firebasedatabase.app";
+
+function distanceMeters(lat1, lon1, lat2, lon2) {
+  const radians = (degrees) => degrees * Math.PI / 180;
+  const dLat = radians(lat2 - lat1);
+  const dLon = radians(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(radians(lat1)) * Math.cos(radians(lat2)) *
+    Math.sin(dLon / 2) ** 2;
+  return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+async function enqueueTripExpiry(tripId, trip) {
+  if (!trip || trip.status !== "requested") return;
+  const assignedDriverId = clean(trip.driverId, 128);
+  const assignedAt = trip.forwardedAt?.toMillis
+    ? trip.forwardedAt.toMillis()
+    : trip.requestedAt?.toMillis
+      ? trip.requestedAt.toMillis()
+      : 0;
+  if (!assignedDriverId || !assignedAt) {
+    console.warn("Cannot schedule trip expiry; assignment timestamp missing:", tripId);
+    return;
+  }
+  await getFunctions().taskQueue("expireTripRequest").enqueue({
+    tripId,
+    assignedDriverId,
+    assignedAt,
+  }, {
+    scheduleDelaySeconds: 15,
+    dispatchDeadlineSeconds: 60,
+  });
+}
+
+exports.scheduleInitialTripExpiry = onDocumentCreated(
+  { document: "trips/{tripId}", region: REGION },
+  async (event) => {
+    const trip = event.data?.data();
+    if (!trip || trip.status !== "requested") return;
+    await enqueueTripExpiry(event.params.tripId, trip);
+  }
+);
+
+exports.scheduleForwardedTripExpiry = onDocumentUpdated(
+  { document: "trips/{tripId}", region: REGION },
+  async (event) => {
+    const before = event.data?.before.data();
+    const after = event.data?.after.data();
+    if (!before || !after || after.status !== "requested") return;
+    if (before.driverId === after.driverId &&
+        before.forwardedAt?.toMillis?.() === after.forwardedAt?.toMillis?.()) return;
+    await enqueueTripExpiry(event.params.tripId, after);
+  }
+);
+
+exports.expireTripRequest = onTaskDispatched(
+  {
+    region: REGION,
+    retryConfig: { maxAttempts: 5, minBackoffSeconds: 5, maxBackoffSeconds: 30 },
+    rateLimits: { maxConcurrentDispatches: 30 },
+  },
+  async (request) => {
+    const tripId = clean(request.data?.tripId, 128);
+    const expectedDriverId = clean(request.data?.assignedDriverId, 128);
+    const assignedAt = Number(request.data?.assignedAt);
+    if (!tripId || !expectedDriverId || !Number.isFinite(assignedAt)) {
+      console.error("Invalid trip expiry task payload.");
+      return;
+    }
+
+    const tripRef = db.collection("trips").doc(tripId);
+    const tripSnapshot = await tripRef.get();
+    if (!tripSnapshot.exists) return;
+    const initialTrip = tripSnapshot.data();
+    if (initialTrip.status !== "requested" ||
+        initialTrip.driverId !== expectedDriverId) return;
+
+    const currentAssignedAt = initialTrip.forwardedAt?.toMillis
+      ? initialTrip.forwardedAt.toMillis()
+      : initialTrip.requestedAt?.toMillis
+        ? initialTrip.requestedAt.toMillis()
+        : 0;
+    if (currentAssignedAt !== assignedAt) return;
+
+    const remaining = assignedAt + DISPATCH_RESPONSE_MS - Date.now();
+    if (remaining > 0) {
+      // A small clock/timing margin; enqueue a replacement instead of expiring early.
+      await getFunctions().taskQueue("expireTripRequest").enqueue({
+        tripId, assignedDriverId: expectedDriverId, assignedAt,
+      }, { scheduleDelaySeconds: Math.ceil(remaining / 1000), dispatchDeadlineSeconds: 60 });
+      return;
+    }
+
+    const vehicleType = clean(initialTrip.vehicleType, 20);
+    const cityId = clean(initialTrip.cityId, 128);
+    const pickupLat = Number(initialTrip.pickupLatitude);
+    const pickupLng = Number(initialTrip.pickupLongitude);
+    if (!["taxi", "bajaj"].includes(vehicleType) ||
+        !cityId || !Number.isFinite(pickupLat) || !Number.isFinite(pickupLng)) {
+      console.error("Trip has invalid dispatch fields:", tripId);
+      return;
+    }
+
+    const forwardedIds = Array.isArray(initialTrip.forwardedDriverIds)
+      ? initialTrip.forwardedDriverIds.map(String)
+      : [];
+    const excluded = new Set([...forwardedIds, expectedDriverId]);
+    const onlineSnapshot = await admin.database(ONLINE_DRIVERS_URL).ref("onlineDrivers").get();
+    const online = onlineSnapshot.val();
+    if (!online || typeof online !== "object") {
+      console.log("No online drivers available for expired request:", tripId);
+      return;
+    }
+
+    const now = Date.now();
+    let nextDriverId = null;
+    let shortestDistance = Infinity;
+    for (const [candidateId, candidate] of Object.entries(online)) {
+      if (excluded.has(candidateId) || !candidate || typeof candidate !== "object") continue;
+      if (candidate.vehicleType !== vehicleType || candidate.cityId !== cityId) continue;
+      const lat = Number(candidate.latitude);
+      const lng = Number(candidate.longitude);
+      const updatedAt = Number(candidate.updatedAt);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) ||
+          !Number.isFinite(updatedAt) || now - updatedAt > ONLINE_LOCATION_MAX_AGE_MS ||
+          now < updatedAt - 30000) continue;
+      const distance = distanceMeters(pickupLat, pickupLng, lat, lng);
+      if (distance < shortestDistance) {
+        shortestDistance = distance;
+        nextDriverId = candidateId;
+      }
+    }
+
+    if (!nextDriverId) {
+      console.log("No eligible next driver; request remains assigned for retry:", tripId);
+      return;
+    }
+
+    const nextDriverRef = db.collection("drivers").doc(nextDriverId);
+    const [nextDriverSnapshot, tokenSnapshot] = await Promise.all([
+      nextDriverRef.get(),
+      db.collection("driverPushTokens").doc(nextDriverId).get(),
+    ]);
+    if (!nextDriverSnapshot.exists) return;
+    const nextDriver = nextDriverSnapshot.data();
+    if (nextDriver.status !== "approved" || nextDriver.online !== true ||
+        nextDriver.cityId !== cityId || nextDriver.vehicle !== vehicleType) return;
+
+    const forwarded = await db.runTransaction(async (tx) => {
+      const latest = await tx.get(tripRef);
+      if (!latest.exists) return false;
+      const trip = latest.data();
+      const latestAssignedAt = trip.forwardedAt?.toMillis
+        ? trip.forwardedAt.toMillis()
+        : trip.requestedAt?.toMillis
+          ? trip.requestedAt.toMillis()
+          : 0;
+      if (trip.status !== "requested" || trip.driverId !== expectedDriverId ||
+          latestAssignedAt !== assignedAt) return false;
+      const latestForwarded = Array.isArray(trip.forwardedDriverIds)
+        ? trip.forwardedDriverIds.map(String)
+        : [];
+      if (latestForwarded.includes(nextDriverId)) return false;
+      tx.update(tripRef, {
+        driverId: nextDriverId,
+        driverName: "",
+        driverPhone: "",
+        driverVehicle: "",
+        driverPlate: "",
+        forwardedDriverIds: admin.firestore.FieldValue.arrayUnion(expectedDriverId),
+        forwardedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      return true;
+    });
+
+    if (!forwarded) return;
+    const token = clean(tokenSnapshot.data()?.token, 4096);
+    if (token) {
+      try {
+        await admin.messaging().send({
+          token,
+          notification: {
+            title: "DALAB CUSUB • RYAN TAXI",
+            body: "Dalab cusub ayaa laguu soo gudbiyey. Fur app-ka oo ka jawaab 15 ilbiriqsi gudahood.",
+          },
+          data: { type: "trip_request", tripId, driverId: nextDriverId },
+          android: {
+            priority: "high",
+            ttl: 60 * 1000,
+            notification: {
+              channelId: "ryan_trip_requests_v3",
+              sound: "default",
+              priority: "max",
+              defaultVibrateTimings: true,
+              visibility: "public",
+            },
+          },
+        });
+      } catch (error) {
+        if (["messaging/invalid-registration-token",
+             "messaging/registration-token-not-registered"].includes(error.code)) {
+          await db.collection("driverPushTokens").doc(nextDriverId).delete().catch(() => {});
+        }
+        console.error("Forwarded trip push failed:", tripId, error.code || error.message);
+      }
+    }
+
+    console.log("Expired trip automatically forwarded:", {
+      tripId, fromDriver: expectedDriverId, toDriver: nextDriverId,
+    });
+  }
+);
