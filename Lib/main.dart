@@ -1548,7 +1548,12 @@ class _TripHistoryPanelState extends State<TripHistoryPanel> {
   }
 
   DateTime? _tripDate(Map<String, dynamic> data) {
-    final value = data['requestedAt'] ?? data['createdAt'] ?? data['endedAt'];
+    // Completed driver work belongs to the period in which the trip ended,
+    // not the day it was requested. Open/cancelled trips retain request time.
+    final isCompleted = data['status']?.toString() == 'completed';
+    final value = isCompleted
+        ? (data['endedAt'] ?? data['requestedAt'] ?? data['createdAt'])
+        : (data['requestedAt'] ?? data['createdAt'] ?? data['endedAt']);
     return value is Timestamp ? value.toDate().toLocal() : null;
   }
 
