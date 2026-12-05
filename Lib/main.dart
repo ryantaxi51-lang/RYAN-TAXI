@@ -1564,7 +1564,114 @@ class _PassengerTripStatusState extends State<PassengerTripStatus> {
         ],
       ),
     );
-    if (mounted) setState(() => _dismissedCompletedTripId = tripId);
+    await _showDriverRating(context, trip, tripId);
+  }
+
+  Future<void> _showDriverRating(
+    BuildContext context,
+    Map<String, dynamic> trip,
+    String tripId,
+  ) async {
+    final driverId = trip['driverId']?.toString() ?? '';
+    if (driverId.isEmpty) {
+      if (mounted) setState(() => _dismissedCompletedTripId = tripId);
+      return;
+    }
+
+    final ratingRef = db.collection('tripRatings').doc(tripId);
+    try {
+      final existing = await ratingRef.get();
+      if (existing.exists) {
+        if (mounted) setState(() => _dismissedCompletedTripId = tripId);
+        return;
+      }
+    } catch (_) {
+      // Firestore rules remain authoritative when the passenger submits.
+    }
+
+    var selectedRating = 5;
+    final commentController = TextEditingController();
+    final submit = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: const Color(0xFF191919),
+          title: const Text(
+            'QIIMEE ADEEGGA DARAWALKA',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: green, fontWeight: FontWeight.w900),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Sidee ayuu darawalku kuula dhaqmay?'),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(5, (index) => IconButton(
+                  onPressed: () => setDialogState(() => selectedRating = index + 1),
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  constraints: const BoxConstraints(minWidth: 36),
+                  icon: Icon(
+                    index < selectedRating ? Icons.star : Icons.star_border,
+                    color: Colors.amber,
+                    size: 32,
+                  ),
+                )),
+              ),
+              TextField(
+                controller: commentController,
+                maxLength: 500,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  hintText: 'Faallo kooban (ikhtiyaari)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('HADDA KA BOOD'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              style: ElevatedButton.styleFrom(backgroundColor: green),
+              child: const Text('DIR QIIMEYNTA'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    try {
+      if (submit == true) {
+        await ratingRef.set({
+          'tripId': tripId,
+          'passengerUid': widget.passengerId,
+          'driverId': driverId,
+          'rating': selectedRating,
+          'comment': commentController.text.trim(),
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Mahadsanid. Qiimeyntaada waa la diiwaangeliyey.')),
+          );
+        }
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Qiimeynta lama kaydin: $e')),
+        );
+      }
+    } finally {
+      commentController.dispose();
+      if (mounted) setState(() => _dismissedCompletedTripId = tripId);
+    }
   }
 
   Future<void> cancelRequest(BuildContext context, String tripId) async {
