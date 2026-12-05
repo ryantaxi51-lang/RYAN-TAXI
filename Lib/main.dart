@@ -1973,6 +1973,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   bool loading = false;
   bool sendingSos = false;
   StreamSubscription<String>? _pushTokenSubscription;
+  StreamSubscription<DatabaseEvent>? _driverMapSubscription;
+  LatLng? _driverMapPosition;
 
   Future<void> _saveDriverPushToken(String token) async {
     if (token.isEmpty) return;
@@ -2015,6 +2017,17 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   void initState() {
     super.initState();
     _registerPushNotifications();
+    _driverMapSubscription = locationRef.onValue.listen((event) {
+      final raw = event.snapshot.value;
+      if (raw is Map) {
+        final data = Map<dynamic, dynamic>.from(raw);
+        final lat = data['latitude'];
+        final lng = data['longitude'];
+        if (lat is num && lng is num && mounted) {
+          setState(() => _driverMapPosition = LatLng(lat.toDouble(), lng.toDouble()));
+        }
+      }
+    });
     _restoreOnlineState();
   }
 
@@ -2380,6 +2393,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   @override
   void dispose() {
     _pushTokenSubscription?.cancel();
+    _driverMapSubscription?.cancel();
     // Do not stop the foreground service here: Android must keep tracking
     // while the Activity is hidden/locked. The OFFLINE action stops it.
     super.dispose();
@@ -2388,15 +2402,15 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.black,
       appBar: AppBar(
-        title: const Text('RYAN TAXI - DARAWAL'),
+        backgroundColor: const Color(0xFF101C2B),
+        title: const Text('RYAN TAXI • DARAWAL'),
         actions: [
           PopupMenuButton<String>(
             tooltip: 'Exit iyo Logout',
             onSelected: (value) async {
               if (value == 'customer') {
-                // U gudub dashboard-ka rakaabka isla markiiba; nadiifinta GPS-ku
-                // waa hawl gooni ah oo timeout leh, mana xannibayso navigation-ka.
                 goOffline();
                 if (!mounted) return;
                 Navigator.pushAndRemoveUntil(
@@ -2409,24 +2423,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               }
             },
             itemBuilder: (context) => const [
-              PopupMenuItem(
-                value: 'customer',
-                child: ListTile(
-                  dense: true,
-                  leading: Icon(Icons.home_outlined),
-                  title: Text('EXIT - Shaashadda macaamiisha'),
-                  subtitle: Text('Account-ka wuu furnaanayaa'),
-                ),
-              ),
-              PopupMenuItem(
-                value: 'logout',
-                child: ListTile(
-                  dense: true,
-                  leading: Icon(Icons.logout),
-                  title: Text('LOGOUT - Ka xir account-ka'),
-                  subtitle: Text('Mar kale password ayaa loo baahanayaa'),
-                ),
-              ),
+              PopupMenuItem(value: 'customer', child: Text('U gudub shaashadda rakaabka')),
+              PopupMenuItem(value: 'logout', child: Text('Ka bax account-ka')),
             ],
             icon: const Icon(Icons.more_vert),
           ),
@@ -2435,244 +2433,176 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       body: Stack(
         children: [
           Positioned.fill(
-            child: Image.asset(
-              '20261123_114819.png',
-              fit: BoxFit.cover,
-              alignment: Alignment.topCenter,
-            ),
-          ),
-          Positioned.fill(
-            child: Container(
-              color: const Color.fromRGBO(0, 0, 0, 0.58),
-            ),
-          ),
-          SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(25),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            child: FlutterMap(
+              options: MapOptions(
+                initialCenter: _driverMapPosition ?? hargeisaCenter,
+                initialZoom: 14,
+                minZoom: 10,
+                maxZoom: 19,
+              ),
               children: [
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: card.withOpacity(0.94),
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: Colors.white24),
-                  ),
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 66,
-                        height: 66,
+                TileLayer(
+                  urlTemplate: 'https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/256/{z}/{x}/{y}?access_token=$mapboxAccessToken',
+                  userAgentPackageName: 'com.ryantaxi.ryan_taxi',
+                ),
+                if (_driverMapPosition != null)
+                  MarkerLayer(markers: [
+                    Marker(
+                      point: _driverMapPosition!,
+                      width: 58,
+                      height: 58,
+                      child: Container(
                         decoration: BoxDecoration(
-                          color: green.withOpacity(0.16),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.local_taxi_rounded,
                           color: green,
-                          size: 38,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 3),
+                          boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 8)],
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'DARAWALKA RYAN TAXI',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 21,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        'Ku shaqee si ammaan ah, kuna hel safarro kuu dhow.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white.withOpacity(0.78),
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 16,
-                  ),
-                  decoration: BoxDecoration(
-                    color: card.withOpacity(0.96),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: online ? green : Colors.orange,
-                      width: 1.2,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        online ? Icons.wifi_rounded : Icons.wifi_off_rounded,
-                        color: online ? green : Colors.orange,
-                        size: 34,
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'XAALADDAADA',
-                              style: TextStyle(
-                                color: Colors.white70,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              online ? 'ONLINE' : 'OFFLINE',
-                              style: TextStyle(
-                                color: online ? green : Colors.orange,
-                                fontSize: 21,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: (online ? green : Colors.orange)
-                              .withOpacity(0.15),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          online ? 'DIYAAR' : 'HAWLGAB',
-                          style: TextStyle(
-                            color: online ? green : Colors.orange,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.28),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              loading ? 'GOOBTA WAA LA HUBINAYAA...' : (online ? 'GPS-KA WAA SHIDAN YAHAY' : 'GPS-KA WAA DAMSAN YAHAY'),
-                              style: TextStyle(
-                                color: online ? green : Colors.orange,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              online ? 'Darawallada kale way ku arki karaan' : 'Taabo badhanka si aad ONLINE u noqoto',
-                              style: const TextStyle(color: Colors.white70, fontSize: 11),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Switch(
-                        value: online,
-                        onChanged: loading
-                            ? null
-                            : (value) {
-                                if (value) {
-                                  goOnline();
-                                } else {
-                                  goOffline();
-                                }
-                              },
-                        activeColor: green,
-                        activeTrackColor: green.withOpacity(0.45),
-                        inactiveThumbColor: Colors.white,
-                        inactiveTrackColor: Colors.white30,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 18),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: sendingSos ? null : sendDriverSos,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.red.shade800,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(13),
+                        child: const Icon(Icons.local_taxi_rounded, color: Colors.white, size: 30),
                       ),
                     ),
-                    icon: sendingSos
-                        ? const SizedBox(
-                            width: 18, height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.sos, size: 24),
-                    label: Text(
-                      sendingSos ? 'SOS WAA LA DIRAYAA...' : 'SOS - GARGAAR DEGDEG AH',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                  ]),
+              ],
+            ),
+          ),
+          Positioned(
+            top: 12,
+            left: 14,
+            right: 14,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xEE101C2B),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.white24),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('XAALADDA DARAWALKA', style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1)),
+                        const SizedBox(height: 3),
+                        Row(children: [
+                          Icon(Icons.circle, size: 9, color: online ? green : Colors.orange),
+                          const SizedBox(width: 7),
+                          Text(online ? 'ONLINE • WAA LAGU HELI KARAA' : 'OFFLINE • MA JIRTO DALAB', style: TextStyle(color: online ? green : Colors.orange, fontWeight: FontWeight.w900, fontSize: 13)),
+                        ]),
+                      ],
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
-                DriverDailySummary(driverId: widget.driverId),
-                const SizedBox(height: 12),
-                DriverCommissionPanel(driverId: widget.driverId),
-                const SizedBox(height: 15),
-                DriverTripInbox(driverId: widget.driverId),
-                const SizedBox(height: 12),
-                const NoticeFeed(),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.48),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.white12),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.location_on_outlined, color: green),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Markaad ONLINE tahay, goobtaada GPS-ka '
-                          'waxaa lagu muujinayaa khariidadda rakaabka.',
-                          textAlign: TextAlign.start,
-                          style: TextStyle(fontSize: 13),
-                        ),
-                      ),
-                    ],
+                const SizedBox(width: 8),
+                Material(
+                  color: const Color(0xEE101C2B),
+                  borderRadius: BorderRadius.circular(14),
+                  child: IconButton(
+                    tooltip: 'Khariidadda dib u eeg',
+                    onPressed: () {
+                      if (_driverMapPosition != null) {
+                        // The map follows the latest verified driver GPS point.
+                        setState(() {});
+                      }
+                    },
+                    icon: const Icon(Icons.my_location, color: Colors.white),
                   ),
                 ),
               ],
             ),
-          )
+          ),
+          DraggableScrollableSheet(
+            initialChildSize: 0.57,
+            minChildSize: 0.34,
+            maxChildSize: 0.92,
+            snap: true,
+            snapSizes: const [0.57, 0.92],
+            builder: (context, scrollController) => Container(
+              decoration: const BoxDecoration(
+                color: Color(0xFF191919),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
+                boxShadow: [BoxShadow(color: Colors.black54, blurRadius: 16)],
+              ),
+              child: ListView(
+                controller: scrollController,
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+                children: [
+                  Center(child: Container(
+                    width: 42, height: 5,
+                    decoration: BoxDecoration(color: Colors.white54, borderRadius: BorderRadius.circular(8)),
+                  )),
+                  const SizedBox(height: 16),
+                  Row(children: [
+                    const Expanded(child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('DIYAAR MA U TAHAY SAFAR?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                        SizedBox(height: 4),
+                        Text('Daar ONLINE si rakaabku kuu arko.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+                      ],
+                    )),
+                    Switch(
+                      value: online,
+                      onChanged: loading ? null : (value) {
+                        if (value) { goOnline(); } else { goOffline(); }
+                      },
+                      activeColor: green,
+                    ),
+                  ]),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF263238),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: online ? green.withOpacity(0.6) : Colors.white12),
+                    ),
+                    child: Row(children: [
+                      Icon(online ? Icons.wifi_rounded : Icons.wifi_off_rounded, color: online ? green : Colors.orange, size: 30),
+                      const SizedBox(width: 12),
+                      Expanded(child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(loading ? 'GOOBTA WAA LA HUBINAYAA...' : (online ? 'ONLINE • GPS-KU WAA SHAQAYNAYAA' : 'OFFLINE'),
+                            style: TextStyle(color: online ? green : Colors.orange, fontWeight: FontWeight.w900, fontSize: 12)),
+                          const SizedBox(height: 3),
+                          Text(online ? 'Rakaabku waxay arki karaan goobtaada.' : 'Waxaad heli doontaa dalab markaad ONLINE noqoto.',
+                            style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                        ],
+                      )),
+                      if (loading) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                    ]),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: sendingSos ? null : sendDriverSos,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.red.shade800,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                      ),
+                      icon: sendingSos
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          : const Icon(Icons.sos, size: 23),
+                      label: Text(sendingSos ? 'SOS WAA LA DIRAYAA...' : 'SOS • GARGAAR DEGDEG AH', style: const TextStyle(fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  DriverDailySummary(driverId: widget.driverId),
+                  const SizedBox(height: 10),
+                  DriverCommissionPanel(driverId: widget.driverId),
+                  const SizedBox(height: 14),
+                  const Text('DALABYADA SAFARRADA', style: TextStyle(color: green, fontSize: 15, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 8),
+                  DriverTripInbox(driverId: widget.driverId),
+                  const SizedBox(height: 12),
+                  const NoticeFeed(),
+                ],
+              ),
+            ),
           ),
         ],
       ),
