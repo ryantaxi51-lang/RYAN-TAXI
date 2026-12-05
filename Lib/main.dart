@@ -3710,20 +3710,9 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                               onPressed: actionLoading || _autoForwarding.contains(doc.id) ? null : () => forwardTrip(doc.id),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: Colors.white,
-                                side: const BorderSide(color: green, width: 1.5),
+                                side: const BorderSide(color: Colors.white70, width: 1.5),
                               ),
-                              child: const Text('GUDBI'),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: actionLoading ? null : () => cancelDriverRequest(doc.id),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.red.shade300,
-                                side: BorderSide(color: Colors.red.shade400),
-                              ),
-                              child: const Text('CANCEL DALABKA'),
+                              child: const Text('DIID'),
                             ),
                           ),
                         ],
