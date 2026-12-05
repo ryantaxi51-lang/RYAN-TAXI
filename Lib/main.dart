@@ -1451,7 +1451,7 @@ class _PassengerTripStatusState extends State<PassengerTripStatus> {
         final snapshot = await transaction.get(ref);
         final data = snapshot.data();
         if (!snapshot.exists || data == null ||
-            data['passengerUid'] != passengerId ||
+            data['passengerUid'] != widget.passengerId ||
             data['status'] != 'requested') {
           throw Exception('Dalabkan mar dambe lama joojin karo.');
         }
