@@ -3783,23 +3783,161 @@ class DriverCommissionPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _comingSoonCommissionCard(
-      context,
-      title: 'KOMISHANKAYGA',
-      subtitle: 'Diiwaanka komishanka iyo xisaab-celinta darawalka',
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: db.collection('driverCommissions')
+          .where('driverId', isEqualTo: driverId).snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Card(color: card, child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text('Komishanka lama akhrin karo: ${snapshot.error}'),
+          ));
+        }
+        final records = [...(snapshot.data?.docs ?? [])];
+        records.sort((a, b) {
+          final av = a.data()['createdAt'];
+          final bv = b.data()['createdAt'];
+          final at = av is Timestamp ? av.millisecondsSinceEpoch : 0;
+          final bt = bv is Timestamp ? bv.millisecondsSinceEpoch : 0;
+          return bt.compareTo(at);
+        });
+        final pending = records.where((d) => d.data()['status'] == 'pending')
+            .fold<double>(0, (sum, d) =>
+              sum + ((d.data()['commissionSLSH'] as num?)?.toDouble() ?? 0));
+        final paid = records.where((d) => d.data()['status'] == 'paid')
+            .fold<double>(0, (sum, d) =>
+              sum + ((d.data()['commissionSLSH'] as num?)?.toDouble() ?? 0));
+        return Card(color: card, child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('KOMISHANKAYGA', style: TextStyle(
+              color: green, fontSize: 17, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: _commissionMetric('WELI LAGU LEEYAHAY', pending)),
+              const SizedBox(width: 10),
+              Expanded(child: _commissionMetric('LA BIXIYEY', paid)),
+            ]),
+            const SizedBox(height: 16),
+            const Text('DIIWAANKA SAFARRADA', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            if (snapshot.connectionState == ConnectionState.waiting && records.isEmpty)
+              const Center(child: CircularProgressIndicator())
+            else if (records.isEmpty)
+              const EmptyText('Weli komishan safar laguma diiwaangelin.')
+            else
+              ...records.map((doc) {
+                final d = doc.data();
+                final amount = (d['commissionSLSH'] as num?) ?? 0;
+                final fare = (d['fareSLSH'] as num?) ?? 0;
+                final status = d['status']?.toString() ?? 'pending';
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const CircleAvatar(
+                    backgroundColor: Color(0x263FAE61),
+                    child: Icon(Icons.receipt_long, color: green)),
+                  title: Text('Safar: ${doc.id}', maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
+                  subtitle: Text('Qiimaha: ${money(fare)} • ${d['commissionPercent'] ?? 0}%'),
+                  trailing: Column(mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      Text(money(amount), style: const TextStyle(
+                        color: green, fontWeight: FontWeight.bold)),
+                      Text(status == 'paid' ? 'LA BIXIYEY' : 'WELI LAGU LEEYAHAY',
+                        style: const TextStyle(fontSize: 9, color: Colors.white60)),
+                    ]),
+                );
+              }),
+          ]),
+        ));
+      },
     );
   }
 }
+
+Widget _commissionMetric(String label, double value) => Container(
+  padding: const EdgeInsets.all(12),
+  decoration: BoxDecoration(
+    color: Colors.black.withOpacity(0.18),
+    borderRadius: BorderRadius.circular(10),
+    border: Border.all(color: Colors.white12)),
+  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    Text(label, style: const TextStyle(fontSize: 9, color: Colors.white60)),
+    const SizedBox(height: 6),
+    Text(money(value), style: const TextStyle(
+      color: green, fontWeight: FontWeight.w900, fontSize: 17)),
+  ]),
+);
 
 class CommissionAdminPanel extends StatelessWidget {
   const CommissionAdminPanel({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return _comingSoonCommissionCard(
-      context,
-      title: 'KOMISHANKA DARAWALLADA',
-      subtitle: 'Maamulka boqolkiiba komishanka iyo xisaab-celinta darawallada',
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: db.collection('driverCommissions').snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Text('Diiwaanka komishanka lama akhrin karo: ${snapshot.error}');
+        }
+        final records = [...(snapshot.data?.docs ?? [])];
+        records.sort((a, b) {
+          final av = a.data()['createdAt'];
+          final bv = b.data()['createdAt'];
+          final at = av is Timestamp ? av.millisecondsSinceEpoch : 0;
+          final bt = bv is Timestamp ? bv.millisecondsSinceEpoch : 0;
+          return bt.compareTo(at);
+        });
+        final pending = records.where((d) => d.data()['status'] == 'pending')
+            .fold<double>(0, (sum, d) =>
+              sum + ((d.data()['commissionSLSH'] as num?)?.toDouble() ?? 0));
+        final paid = records.where((d) => d.data()['status'] == 'paid')
+            .fold<double>(0, (sum, d) =>
+              sum + ((d.data()['commissionSLSH'] as num?)?.toDouble() ?? 0));
+        final drivers = records.map((d) => d.data()['driverId']?.toString() ?? '')
+            .where((id) => id.isNotEmpty).toSet().length;
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('KOOBKA KOMISHANKA', style: TextStyle(
+            color: green, fontWeight: FontWeight.w900, fontSize: 16)),
+          const SizedBox(height: 10),
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            SizedBox(width: 210, child: _commissionMetric('WELI LAGU LEEYAHAY', pending)),
+            SizedBox(width: 210, child: _commissionMetric('LA BIXIYEY', paid)),
+            SizedBox(width: 150, child: Card(color: card, child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('DARAWALLO', style: TextStyle(fontSize: 9, color: Colors.white60)),
+                const SizedBox(height: 6),
+                Text('$drivers', style: const TextStyle(
+                  color: green, fontSize: 17, fontWeight: FontWeight.w900)),
+              ])))),
+          ]),
+          const SizedBox(height: 14),
+          const Text('DIIWAANKA KOMISHANKA', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          if (snapshot.connectionState == ConnectionState.waiting && records.isEmpty)
+            const Center(child: CircularProgressIndicator())
+          else if (records.isEmpty)
+            const EmptyText('Weli komishan safar laguma diiwaangelin.')
+          else
+            ...records.map((doc) {
+              final d = doc.data();
+              final status = d['status']?.toString() ?? 'pending';
+              return Card(color: card, child: ListTile(
+                leading: const Icon(Icons.account_balance_wallet, color: green),
+                title: Text('Darawal: ${d['driverId'] ?? '—'}',
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text('Safar: ${doc.id} • Qiime: ${money((d['fareSLSH'] as num?) ?? 0)}'
+                  '\\nHeerka: ${d['commissionPercent'] ?? 0}% • ${status == 'paid' ? 'La bixiyey' : 'Weli lagu leeyahay'}'),
+                trailing: Text(money((d['commissionSLSH'] as num?) ?? 0),
+                  style: const TextStyle(color: green, fontWeight: FontWeight.bold)),
+              ));
+            }),
+          const SizedBox(height: 8),
+          const Text('Ogow: qaybtaan waa diiwaan iyo dabagal. Calaamadinta lacag-bixinta iyo dejinta heerka komishanka wali lama hawlgelin.',
+            style: TextStyle(color: Colors.white60, fontSize: 11)),
+        ]);
+      },
     );
   }
 }
