@@ -2903,6 +2903,82 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
   Position? lastPosition;
   bool updatingDistance = false;
   bool actionLoading = false;
+  static const int requestResponseSeconds = 15;
+  final Map<String, Timer> _requestTimers = {};
+  final Map<String, DateTime> _requestDeadlines = {};
+  final Map<String, double> _requestProgress = {};
+  final Set<String> _autoForwarding = {};
+
+  void _syncRequestCountdowns(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> requests,
+  ) {
+    final activeIds = requests.map((doc) => doc.id).toSet();
+    for (final id in _requestTimers.keys.toList()) {
+      if (!activeIds.contains(id)) {
+        _requestTimers.remove(id)?.cancel();
+        _requestDeadlines.remove(id);
+        _requestProgress.remove(id);
+        _autoForwarding.remove(id);
+      }
+    }
+
+    for (final doc in requests) {
+      if (_requestTimers.containsKey(doc.id) || _autoForwarding.contains(doc.id)) {
+        continue;
+      }
+      final data = doc.data();
+      final assignedAt = data['forwardedAt'] is Timestamp
+          ? (data['forwardedAt'] as Timestamp).toDate()
+          : data['requestedAt'] is Timestamp
+              ? (data['requestedAt'] as Timestamp).toDate()
+              : DateTime.now();
+      final deadline = assignedAt.add(
+        const Duration(seconds: requestResponseSeconds),
+      );
+      _requestDeadlines[doc.id] = deadline;
+
+      void tick(Timer timer) {
+        if (!mounted) {
+          timer.cancel();
+          return;
+        }
+        final remaining = deadline.difference(DateTime.now()).inMilliseconds;
+        final progress = (1 -
+                (remaining /
+                    const Duration(seconds: requestResponseSeconds).inMilliseconds))
+            .clamp(0.0, 1.0);
+        setState(() => _requestProgress[doc.id] = progress);
+        if (remaining <= 0) {
+          timer.cancel();
+          _requestTimers.remove(doc.id);
+          if (_autoForwarding.add(doc.id)) {
+            unawaited(_autoForwardExpiredRequest(doc.id));
+          }
+        }
+      }
+
+      _requestTimers[doc.id] = Timer.periodic(
+        const Duration(milliseconds: 150),
+        tick,
+      );
+      tick(_requestTimers[doc.id]!);
+    }
+  }
+
+  Future<void> _autoForwardExpiredRequest(String tripId) async {
+    if (!mounted) return;
+    showMessage('Waqtigii jawaabta wuu dhammaaday. Dalabka waxaa loo gudbinayaa darawal kale.');
+    await forwardTrip(tripId);
+  }
+
+  double _progressForRequest(String tripId) =>
+      (_requestProgress[tripId] ?? 0).clamp(0.0, 1.0);
+
+  int _secondsLeftForRequest(String tripId) {
+    final deadline = _requestDeadlines[tripId];
+    if (deadline == null) return requestResponseSeconds;
+    return deadline.difference(DateTime.now()).inSeconds.clamp(0, requestResponseSeconds);
+  }
 
   void showMessage(String value) {
     if (!mounted) return;
@@ -2978,13 +3054,23 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
     try {
       final profile = await db.collection('drivers').doc(widget.driverId).get();
       final driverData = profile.data() ?? <String, dynamic>{};
-      await db.collection('trips').doc(tripId).update({
-        'status': 'accepted',
-        'driverName': driverData['name']?.toString() ?? 'Darawal',
-        'driverPhone': driverData['phone']?.toString() ?? '',
-        'driverVehicle': driverData['vehicle']?.toString() ?? '',
-        'driverPlate': driverData['plate']?.toString() ?? '',
-        'respondedAt': FieldValue.serverTimestamp(),
+      await db.runTransaction((transaction) async {
+        final ref = db.collection('trips').doc(tripId);
+        final snapshot = await transaction.get(ref);
+        final trip = snapshot.data();
+        if (!snapshot.exists || trip == null ||
+            trip['driverId'] != widget.driverId ||
+            trip['status'] != 'requested') {
+          throw Exception('Waqtigii dalabkan wuu dhammaaday ama darawal kale ayaa loo gudbiyey.');
+        }
+        transaction.update(ref, {
+          'status': 'accepted',
+          'driverName': driverData['name']?.toString() ?? 'Darawal',
+          'driverPhone': driverData['phone']?.toString() ?? '',
+          'driverVehicle': driverData['vehicle']?.toString() ?? '',
+          'driverPlate': driverData['plate']?.toString() ?? '',
+          'respondedAt': FieldValue.serverTimestamp(),
+        });
       });
       showMessage('Safarka waad aqbashay.');
     } catch (e) {
@@ -3054,14 +3140,29 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
         throw Exception('Darawal kale oo ${vehicleType == 'taxi' ? 'TAXI' : 'BAJAAJ'} ah oo ONLINE ah hadda lama helin. Dalabku weli adiga ayuu kuu yaallaa.');
       }
 
-      await tripRef.update({
-        'driverId': nextDriverId,
-        'driverName': '',
-        'driverPhone': '',
-        'driverVehicle': '',
-        'driverPlate': '',
-        'forwardedDriverIds': FieldValue.arrayUnion([widget.driverId]),
-        'forwardedAt': FieldValue.serverTimestamp(),
+      await db.runTransaction((transaction) async {
+        final latest = await transaction.get(tripRef);
+        final latestTrip = latest.data();
+        if (!latest.exists || latestTrip == null ||
+            latestTrip['status'] != 'requested' ||
+            latestTrip['driverId'] != widget.driverId) {
+          throw Exception('Dalabkan mar hore ayaa la aqbalay ama loo gudbiyey.');
+        }
+        final latestForwarded = List<String>.from(
+          latestTrip['forwardedDriverIds'] ?? const <String>[],
+        );
+        if (latestForwarded.contains(nextDriverId)) {
+          throw Exception('Darawalka xiga mar hore ayaa loo diray dalabkan.');
+        }
+        transaction.update(tripRef, {
+          'driverId': nextDriverId,
+          'driverName': '',
+          'driverPhone': '',
+          'driverVehicle': '',
+          'driverPlate': '',
+          'forwardedDriverIds': FieldValue.arrayUnion([widget.driverId]),
+          'forwardedAt': FieldValue.serverTimestamp(),
+        });
       });
       showMessage('Dalabka waxaa loo gudbiyey darawal kale.');
     } catch (e) {
@@ -3332,6 +3433,10 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
   @override
   void dispose() {
     tripPositionSubscription?.cancel();
+    for (final timer in _requestTimers.values) {
+      timer.cancel();
+    }
+    _requestTimers.clear();
     super.dispose();
   }
 
@@ -3365,6 +3470,9 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
 
         final requests = docs.where((doc) =>
           doc.data()['status'] == 'requested').toList();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _syncRequestCountdowns(requests);
+        });
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3537,11 +3645,57 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                           label: const Text('WAC RAKAABKA'),
                         ),
                       const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.white24),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'WAQTIGA JAWAABTA',
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900),
+                                ),
+                                Text(
+                                  '${_secondsLeftForRequest(doc.id)}s',
+                                  style: const TextStyle(color: green, fontWeight: FontWeight.w900),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 7),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(20),
+                              child: LinearProgressIndicator(
+                                value: _progressForRequest(doc.id),
+                                minHeight: 12,
+                                backgroundColor: Colors.white24,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  _progressForRequest(doc.id) >= 0.75
+                                      ? Colors.orange
+                                      : green,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            const Text(
+                              'Haddii aad AQBAL weydo inta xariiqdu buuxsamayso, dalabku si toos ah ayuu ugu gudbayaa darawal kale.',
+                              style: TextStyle(fontSize: 11, color: Colors.white70),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
                       Row(
                         children: [
                           Expanded(
                             child: ElevatedButton(
-                              onPressed: actionLoading ? null : () => respond(doc.id, 'accepted'),
+                              onPressed: actionLoading || _autoForwarding.contains(doc.id) ? null : () => respond(doc.id, 'accepted'),
                               style: ElevatedButton.styleFrom(backgroundColor: green),
                               child: const Text('AQBAL'),
                             ),
@@ -3549,7 +3703,7 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: OutlinedButton(
-                              onPressed: actionLoading ? null : () => forwardTrip(doc.id),
+                              onPressed: actionLoading || _autoForwarding.contains(doc.id) ? null : () => forwardTrip(doc.id),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: Colors.white,
                                 side: const BorderSide(color: green, width: 1.5),
