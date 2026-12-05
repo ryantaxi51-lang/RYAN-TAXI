@@ -1530,6 +1530,25 @@ class TripHistoryPanel extends StatelessWidget {
     }
   }
 
+  Widget _panel(String title, Widget child) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: const Color(0xFF142235),
+      borderRadius: BorderRadius.circular(15),
+      border: Border.all(color: Colors.white10),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: const TextStyle(
+          color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
+        const SizedBox(height: 13),
+        child,
+      ],
+    ),
+  );
+
   Color _statusColor(String status) {
     switch (status) {
       case 'completed': return green;
@@ -1561,11 +1580,11 @@ class TripHistoryPanel extends StatelessWidget {
       stream: query.snapshots(),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return panel('TAARIIKHDA SAFARRADA',
+          return _panel('TAARIIKHDA SAFARRADA',
             Text('Taariikhda lama soo qaadi karo: \${snapshot.error}'));
         }
         if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-          return panel('TAARIIKHDA SAFARRADA',
+          return _panel('TAARIIKHDA SAFARRADA',
             const Center(child: Padding(
               padding: EdgeInsets.all(18),
               child: CircularProgressIndicator(),
@@ -1582,11 +1601,11 @@ class TripHistoryPanel extends StatelessWidget {
         });
 
         if (docs.isEmpty) {
-          return panel('TAARIIKHDA SAFARRADA',
+          return _panel('TAARIIKHDA SAFARRADA',
             const EmptyText('Weli safar taariikhda ku jira ma jiro.'));
         }
 
-        return panel('TAARIIKHDA SAFARRADA', Column(
+        return _panel('TAARIIKHDA SAFARRADA', Column(
           children: docs.map((doc) {
             final data = doc.data();
             final status = data['status']?.toString() ?? 'unknown';
