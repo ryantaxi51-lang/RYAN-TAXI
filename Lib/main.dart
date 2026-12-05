@@ -1604,6 +1604,7 @@ class _PassengerTripStatusState extends State<PassengerTripStatus> {
                               ],
                             ),
                           ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 6),
