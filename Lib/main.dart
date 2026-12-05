@@ -1674,7 +1674,7 @@ class _TripHistoryPanelState extends State<TripHistoryPanel> {
         // to the driver's own work history.
         if (!widget.forDriver) {
           return _panel('TAARIIKHDA SAFARRADA',
-            Column(children: docs.map(_tripCard).toList()));
+            Column(children: docs.map((doc) => _tripCard(doc)).toList()));
         }
 
         final today = _dateOnly(DateTime.now());
