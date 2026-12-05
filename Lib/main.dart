@@ -18,7 +18,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const String tripNotificationChannelId = 'ryan_trip_requests_v2';
+const String tripNotificationChannelId = 'ryan_trip_requests_v3';
 final FlutterLocalNotificationsPlugin tripNotifications =
     FlutterLocalNotificationsPlugin();
 
@@ -38,7 +38,6 @@ Future<void> initializeTripNotifications() async {
       description: 'Dhawaaq iyo gariir marka rakaab cusub dalab soo diro.',
       importance: Importance.max,
       playSound: true,
-      sound: RawResourceAndroidNotificationSound('ryan_trip_alert'),
       enableVibration: true,
     ),
   );
@@ -63,8 +62,7 @@ Future<void> initializeTripNotifications() async {
           importance: Importance.max,
           priority: Priority.high,
           playSound: true,
-          sound: RawResourceAndroidNotificationSound('ryan_trip_alert'),
-          enableVibration: true,
+              enableVibration: true,
           category: AndroidNotificationCategory.call,
           audioAttributesUsage: AudioAttributesUsage.alarm,
           ticker: 'DALAB CUSUB • RYAN TAXI',

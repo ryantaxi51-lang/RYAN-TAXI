@@ -237,8 +237,8 @@ exports.notifyDriverOfNewTrip = onDocumentCreated(
           priority: "high",
           ttl: 60 * 1000,
           notification: {
-            channelId: "ryan_trip_requests_v1",
-            sound: "ryan_trip_alert",
+            channelId: "ryan_trip_requests_v3",
+            sound: "default",
             priority: "max",
             defaultVibrateTimings: true,
             visibility: "public",
