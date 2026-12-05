@@ -2908,6 +2908,7 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
   final Map<String, DateTime> _requestDeadlines = {};
   final Map<String, double> _requestProgress = {};
   final Set<String> _autoForwarding = {};
+  final Set<String> _expiredRequests = {};
 
   void _syncRequestCountdowns(
     List<QueryDocumentSnapshot<Map<String, dynamic>>> requests,
@@ -2919,11 +2920,12 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
         _requestDeadlines.remove(id);
         _requestProgress.remove(id);
         _autoForwarding.remove(id);
+        _expiredRequests.remove(id);
       }
     }
 
     for (final doc in requests) {
-      if (_requestTimers.containsKey(doc.id) || _autoForwarding.contains(doc.id)) {
+      if (_requestTimers.containsKey(doc.id) || _autoForwarding.contains(doc.id) || _expiredRequests.contains(doc.id)) {
         continue;
       }
       final data = doc.data();
@@ -2946,12 +2948,13 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
         final progress = (1 -
                 (remaining /
                     const Duration(seconds: requestResponseSeconds).inMilliseconds))
-            .clamp(0.0, 1.0);
+            .clamp(0.0, 1.0).toDouble();
         setState(() => _requestProgress[doc.id] = progress);
         if (remaining <= 0) {
           timer.cancel();
           _requestTimers.remove(doc.id);
           if (_autoForwarding.add(doc.id)) {
+            _expiredRequests.add(doc.id);
             unawaited(_autoForwardExpiredRequest(doc.id));
           }
         }
@@ -2969,15 +2972,16 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
     if (!mounted) return;
     showMessage('Waqtigii jawaabta wuu dhammaaday. Dalabka waxaa loo gudbinayaa darawal kale.');
     await forwardTrip(tripId);
+    if (mounted) setState(() => _autoForwarding.remove(tripId));
   }
 
   double _progressForRequest(String tripId) =>
-      (_requestProgress[tripId] ?? 0).clamp(0.0, 1.0);
+      (_requestProgress[tripId] ?? 0).clamp(0.0, 1.0).toDouble();
 
   int _secondsLeftForRequest(String tripId) {
     final deadline = _requestDeadlines[tripId];
     if (deadline == null) return requestResponseSeconds;
-    return deadline.difference(DateTime.now()).inSeconds.clamp(0, requestResponseSeconds);
+    return deadline.difference(DateTime.now()).inSeconds.clamp(0, requestResponseSeconds).toInt();
   }
 
   void showMessage(String value) {
