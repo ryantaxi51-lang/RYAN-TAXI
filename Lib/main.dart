@@ -2150,31 +2150,157 @@ class _PassengerTripStatusState extends State<PassengerTripStatus> {
                     style: const TextStyle(fontSize: 12, color: Colors.white70),
                   ),
                   const Divider(),
-                  const Text('XOGTA DARAWALKA', style: TextStyle(fontWeight: FontWeight.bold, color: green)),
-                  Center(
-                    child: CircleAvatar(
-                      radius: 42,
-                      backgroundColor: const Color(0xFF203B4B),
-                      backgroundImage: (trip['driverPhotoUrl']?.toString().isNotEmpty == true)
-                          ? NetworkImage(trip['driverPhotoUrl'].toString())
-                          : null,
-                      child: (trip['driverPhotoUrl']?.toString().isNotEmpty == true)
-                          ? null
-                          : const Icon(Icons.person, color: Colors.white70, size: 42),
+                  Card(
+                    color: Colors.white,
+                    elevation: 3,
+                    margin: const EdgeInsets.symmetric(vertical: 6),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'DARAWALKA KU QAADAYA',
+                            style: TextStyle(
+                              color: Color(0xFF263238),
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                              letterSpacing: 0.7,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              CircleAvatar(
+                                radius: 34,
+                                backgroundColor: const Color(0xFFE8ECEF),
+                                backgroundImage: (trip['driverPhotoUrl']?.toString().isNotEmpty == true)
+                                    ? NetworkImage(trip['driverPhotoUrl'].toString())
+                                    : null,
+                                child: (trip['driverPhotoUrl']?.toString().isNotEmpty == true)
+                                    ? null
+                                    : const Icon(Icons.person, color: Color(0xFF607D8B), size: 36),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      trip['driverName']?.toString().isNotEmpty == true
+                                          ? trip['driverName'].toString()
+                                          : 'Darawal RYAN TAXI',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Color(0xFF191919),
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 5),
+                                    Text(
+                                      trip['vehicleType'] == 'bajaj' ? 'BAJAAJ' : 'TAXI',
+                                      style: const TextStyle(
+                                        color: Color(0xFF52616B),
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    if ((trip['driverPhone'] ?? '').toString().isNotEmpty)
+                                      Text(
+                                        trip['driverPhone'].toString(),
+                                        style: const TextStyle(
+                                          color: Color(0xFF52616B),
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    trip['driverPlate']?.toString().isNotEmpty == true
+                                        ? trip['driverPlate'].toString()
+                                        : '—',
+                                    style: const TextStyle(
+                                      color: Color(0xFF191919),
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 100,
+                                    child: Text(
+                                      trip['driverVehicle']?.toString().isNotEmpty == true
+                                          ? trip['driverVehicle'].toString()
+                                          : 'Gaadhi',
+                                      textAlign: TextAlign.end,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Color(0xFF52616B),
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: (trip['driverPhone'] ?? '').toString().isEmpty
+                                      ? null
+                                      : () => launchUrl(
+                                            Uri(
+                                              scheme: 'sms',
+                                              path: trip['driverPhone'].toString(),
+                                            ),
+                                          ),
+                                  icon: const Icon(Icons.message_outlined, size: 18),
+                                  label: const Text('FARIIN'),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: const Color(0xFF263238),
+                                    side: const BorderSide(color: Color(0xFFD7DDE1)),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(24),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: ElevatedButton.icon(
+                                  onPressed: (trip['driverPhone'] ?? '').toString().isEmpty
+                                      ? null
+                                      : () => callPhone(trip['driverPhone'].toString()),
+                                  icon: const Icon(Icons.call, size: 18),
+                                  label: const Text('WAC'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: green,
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(24),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Text('Magaca: ${trip['driverName'] ?? 'Darawal'}'),
-                  Text('Telefoon: ${trip['driverPhone'] ?? '—'}'),
-                  Text('Nooca gaadhiga: ${trip['vehicleType'] == 'bajaj' ? 'BAJAAJ' : 'TAXI'}'),
-                  Text('Gaadhiga: ${trip['driverVehicle'] ?? '—'}'),
-                  Text('Taarikada: ${trip['driverPlate'] ?? '—'}'),
-                  if ((trip['driverPhone'] ?? '').toString().isNotEmpty)
-                    ElevatedButton.icon(
-                      onPressed: () => callPhone(trip['driverPhone'].toString()),
-                      icon: const Icon(Icons.call),
-                      label: const Text('WAC DARAWALKA'),
-                    ),
                 ],
                 if (status == 'accepted' || status == 'ongoing') ...[
                   const SizedBox(height: 8),
