@@ -1,5 +1,6 @@
 
 name: Build RYAN TAXI APK
+# Build run includes the passenger map variable-scope correction.
 
 on:
   push:
