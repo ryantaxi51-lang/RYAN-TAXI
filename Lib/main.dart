@@ -3958,7 +3958,6 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                           icon: const Icon(Icons.call),
                           label: const Text('WAC RAKAABKA'),
                         ),
-                      const Text('La xiriir rakaabka oo ka heshiis meesha loo socdo ka hor bilowga safarka.'),
                       if (doc.data()['pickupLatitude'] is num &&
                           doc.data()['pickupLongitude'] is num) ...[
                         const SizedBox(height: 10),
@@ -4171,7 +4170,7 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                                 foregroundColor: Colors.white,
                                 side: const BorderSide(color: Colors.white70, width: 1.5),
                               ),
-                              child: const Text('DIID'),
+                              child: const Text('GUDbi'),
                             ),
                           ),
                         ],
