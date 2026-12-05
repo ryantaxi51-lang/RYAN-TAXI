@@ -410,7 +410,7 @@ exports.expireTripRequest = onTaskDispatched(
     const remaining = assignedAt + DISPATCH_RESPONSE_MS - Date.now();
     if (remaining > 0) {
       // A small clock/timing margin; enqueue a replacement instead of expiring early.
-      await getFunctions().taskQueue("expireTripRequest").enqueue({
+      await getFunctions(undefined, REGION).taskQueue("expireTripRequest").enqueue({
         tripId, assignedDriverId: expectedDriverId, assignedAt,
       }, { scheduleDelaySeconds: Math.ceil(remaining / 1000), dispatchDeadlineSeconds: 60 });
       return;
@@ -469,7 +469,7 @@ exports.expireTripRequest = onTaskDispatched(
     if (!nextDriverSnapshot.exists) return;
     const nextDriver = nextDriverSnapshot.data();
     if (nextDriver.status !== "approved" || nextDriver.online !== true ||
-        nextDriver.cityId !== cityId || nextDriver.vehicle !== vehicleType) return;
+        nextDriver.cityId !== cityId || nextDriver.vehicleType !== vehicleType) return;
 
     const forwarded = await db.runTransaction(async (tx) => {
       const latest = await tx.get(tripRef);
