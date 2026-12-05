@@ -4626,11 +4626,26 @@ class _AddDriverFormState extends State<AddDriverForm> {
         throw Exception('Akoonka darawalka lama abuuri karin.');
       }
 
+      final photoFile = File(selectedDriverPhoto!.path);
+      final photoExtension = selectedDriverPhoto!.name.split('.').last.toLowerCase();
+      const allowedPhotoTypes = <String, String>{
+        'jpg': 'image/jpeg',
+        'jpeg': 'image/jpeg',
+        'png': 'image/png',
+        'webp': 'image/webp',
+      };
+      final photoContentType = allowedPhotoTypes[photoExtension];
+      if (photoContentType == null) {
+        throw Exception('Sawirka waa inuu noqdaa JPG, PNG ama WEBP.');
+      }
+      if (await photoFile.length() > 5 * 1024 * 1024) {
+        throw Exception('Sawirka darawalku waa inuu ka yaraadaa 5 MB.');
+      }
       final photoRef = FirebaseStorage.instance
-          .ref('driver_profiles/${createdUser.uid}/profile.jpg');
+          .ref('driver_profiles/${createdUser.uid}/profile.$photoExtension');
       final photoTask = await photoRef.putFile(
-        File(selectedDriverPhoto!.path),
-        SettableMetadata(contentType: 'image/jpeg'),
+        photoFile,
+        SettableMetadata(contentType: photoContentType),
       ).timeout(const Duration(seconds: 60));
       final profilePhotoUrl = await photoTask.ref.getDownloadURL();
 
