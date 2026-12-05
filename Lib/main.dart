@@ -1312,6 +1312,56 @@ class PassengerTripStatus extends StatelessWidget {
   final String passengerId;
   const PassengerTripStatus({super.key, required this.passengerId});
 
+  Future<void> cancelRequest(BuildContext context, String tripId) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Ka noqo dalabka?'),
+        content: const Text('Ma hubtaa inaad joojinayso dalabka gaadhiga?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('MAYA'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('HAA, KA NOQO'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    try {
+      await db.runTransaction((transaction) async {
+        final ref = db.collection('trips').doc(tripId);
+        final snapshot = await transaction.get(ref);
+        final data = snapshot.data();
+        if (!snapshot.exists || data == null ||
+            data['passengerUid'] != passengerId ||
+            data['status'] != 'requested') {
+          throw Exception('Dalabkan mar dambe lama joojin karo.');
+        }
+        transaction.update(ref, {
+          'status': 'cancelled',
+          'cancelledBy': 'passenger',
+          'cancelledAt': FieldValue.serverTimestamp(),
+        });
+      });
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Dalabka waad ka noqotay.')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Dalabka lama joojin: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -1353,6 +1403,22 @@ class PassengerTripStatus extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(label, textAlign: TextAlign.center),
+                if (status == 'requested') ...[
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => cancelRequest(context, docs.first.id),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.red.shade300,
+                        side: BorderSide(color: Colors.red.shade400),
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                      ),
+                      icon: const Icon(Icons.cancel_outlined),
+                      label: const Text('KA NOQO DALABKA'),
+                    ),
+                  ),
+                ],
                 if ((status == 'accepted' || status == 'ongoing') &&
                     trip['pickupLatitude'] is num &&
                     trip['pickupLongitude'] is num) ...[
@@ -2558,6 +2624,52 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
     );
   }
 
+  Future<void> cancelDriverRequest(String tripId) async {
+    if (actionLoading) return;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Cancel dalabka?'),
+        content: const Text('Ma hubtaa inaad joojinayso dalabkan rakaabka?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('MAYA'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('HAA, CANCEL'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    setState(() => actionLoading = true);
+    try {
+      await db.runTransaction((transaction) async {
+        final ref = db.collection('trips').doc(tripId);
+        final snapshot = await transaction.get(ref);
+        final data = snapshot.data();
+        if (!snapshot.exists || data == null ||
+            data['driverId'] != widget.driverId ||
+            data['status'] != 'requested') {
+          throw Exception('Dalabkan hadda lama cancel-gareyn karo.');
+        }
+        transaction.update(ref, {
+          'status': 'cancelled',
+          'cancelledBy': 'driver',
+          'cancelledAt': FieldValue.serverTimestamp(),
+        });
+      });
+      showMessage('Dalabka waad cancel-gareysay.');
+    } catch (e) {
+      showMessage('Dalabka lama cancel-gareyn: $e');
+    } finally {
+      if (mounted) setState(() => actionLoading = false);
+    }
+  }
+
   Future<void> respond(String tripId, String status) async {
     if (actionLoading || status != 'accepted') return;
     setState(() => actionLoading = true);
@@ -3140,6 +3252,17 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                                 side: const BorderSide(color: green, width: 1.5),
                               ),
                               child: const Text('GUDBI'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: actionLoading ? null : () => cancelDriverRequest(doc.id),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.red.shade300,
+                                side: BorderSide(color: Colors.red.shade400),
+                              ),
+                              child: const Text('CANCEL DALABKA'),
                             ),
                           ),
                         ],

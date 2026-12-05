@@ -95,6 +95,22 @@ service cloud.firestore {
       allow update: if isAdmin()
         || (signedIn()
           && resource.data.passengerUid == request.auth.uid
+          && resource.data.status == 'requested'
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.cancelledBy == 'passenger'
+          && request.resource.data.cancelledAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['status', 'cancelledBy', 'cancelledAt']))
+        || (signedIn()
+          && resource.data.driverId == request.auth.uid
+          && resource.data.status == 'requested'
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.cancelledBy == 'driver'
+          && request.resource.data.cancelledAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['status', 'cancelledBy', 'cancelledAt']))
+        || (signedIn()
+          && resource.data.passengerUid == request.auth.uid
           && resource.data.status == 'ongoing'
           && resource.data.get('waitingStatus', 'none') in ['none', 'stopped', 'rejected']
           && request.resource.data.waitingStatus == 'requested'
