@@ -5,7 +5,7 @@ const admin = require("firebase-admin");
 const nodemailer = require("nodemailer");
 const crypto = require("crypto");
 
-admin.initializeApp();
+admin.initializeApp({ databaseURL: "https://ryan-taxi-default-rtdb.europe-west1.firebasedatabase.app" });
 const db = admin.firestore();
 
 const SMTP_HOST = defineSecret("SMTP_HOST");
@@ -320,7 +320,6 @@ exports.recordTripCommission = onDocumentUpdated(
 // Cloud Tasks runs even when the assigned driver's app is backgrounded or closed.
 const { getFunctions } = require("firebase-admin/functions");
 const { onTaskDispatched } = require("firebase-functions/v2/tasks");
-const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
 
 const DISPATCH_RESPONSE_MS = 15 * 1000;
 const ONLINE_LOCATION_MAX_AGE_MS = 120 * 1000;
@@ -348,7 +347,7 @@ async function enqueueTripExpiry(tripId, trip) {
     console.warn("Cannot schedule trip expiry; assignment timestamp missing:", tripId);
     return;
   }
-  await getFunctions().taskQueue("expireTripRequest").enqueue({
+  await getFunctions(undefined, REGION).taskQueue("expireTripRequest").enqueue({
     tripId,
     assignedDriverId,
     assignedAt,
@@ -431,7 +430,7 @@ exports.expireTripRequest = onTaskDispatched(
       ? initialTrip.forwardedDriverIds.map(String)
       : [];
     const excluded = new Set([...forwardedIds, expectedDriverId]);
-    const onlineSnapshot = await admin.database(ONLINE_DRIVERS_URL).ref("onlineDrivers").get();
+    const onlineSnapshot = await admin.database().ref("onlineDrivers").get();
     const online = onlineSnapshot.val();
     if (!online || typeof online !== "object") {
       console.log("No online drivers available for expired request:", tripId);
