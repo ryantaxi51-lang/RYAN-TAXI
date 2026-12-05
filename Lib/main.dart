@@ -1513,11 +1513,18 @@ Future<void> sendPassengerSos(
   }
 }
 
-class TripHistoryPanel extends StatelessWidget {
+class TripHistoryPanel extends StatefulWidget {
   final String uid;
   final bool forDriver;
 
   const TripHistoryPanel({super.key, required this.uid, required this.forDriver});
+
+  @override
+  State<TripHistoryPanel> createState() => _TripHistoryPanelState();
+}
+
+class _TripHistoryPanelState extends State<TripHistoryPanel> {
+  String _period = 'day';
 
   String _statusLabel(String status) {
     switch (status) {
@@ -1528,6 +1535,31 @@ class TripHistoryPanel extends StatelessWidget {
       case 'cancelled': return 'Safar la joojiyey';
       default: return status;
     }
+  }
+
+  Color _statusColor(String status) {
+    switch (status) {
+      case 'completed': return green;
+      case 'ongoing':
+      case 'accepted': return Colors.lightBlueAccent;
+      case 'cancelled': return Colors.orangeAccent;
+      default: return Colors.white70;
+    }
+  }
+
+  DateTime? _tripDate(Map<String, dynamic> data) {
+    final value = data['requestedAt'] ?? data['createdAt'] ?? data['endedAt'];
+    return value is Timestamp ? value.toDate().toLocal() : null;
+  }
+
+  String _dateLabel(Map<String, dynamic> data) {
+    final date = _tripDate(data);
+    if (date == null) return 'Waqtiga lama hayo';
+    final day = date.day.toString().padLeft(2, '0');
+    final month = date.month.toString().padLeft(2, '0');
+    final hour = date.hour.toString().padLeft(2, '0');
+    final minute = date.minute.toString().padLeft(2, '0');
+    return '${day}/${month}/${date.year} • ${hour}:${minute}';
   }
 
   Widget _panel(String title, Widget child) => Container(
@@ -1549,39 +1581,74 @@ class TripHistoryPanel extends StatelessWidget {
     ),
   );
 
-  Color _statusColor(String status) {
-    switch (status) {
-      case 'completed': return green;
-      case 'ongoing':
-      case 'accepted': return Colors.lightBlueAccent;
-      case 'cancelled': return Colors.orangeAccent;
-      default: return Colors.white70;
-    }
-  }
+  DateTime _dateOnly(DateTime value) =>
+      DateTime(value.year, value.month, value.day);
 
-  String _dateLabel(Map<String, dynamic> data) {
-    final value = data['requestedAt'] ?? data['createdAt'] ?? data['endedAt'];
-    if (value is! Timestamp) return 'Waqtiga lama hayo';
-    final date = value.toDate().toLocal();
-    final day = date.day.toString().padLeft(2, '0');
-    final month = date.month.toString().padLeft(2, '0');
-    final hour = date.hour.toString().padLeft(2, '0');
-    final minute = date.minute.toString().padLeft(2, '0');
-    return '$day/$month/\${date.year} • $hour:$minute';
+  Widget _tripCard(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
+    final data = doc.data();
+    final status = data['status']?.toString() ?? 'unknown';
+    final distance = data['distanceMeters'] is num
+        ? ((data['distanceMeters'] as num).toDouble() / 1000).toStringAsFixed(2)
+        : '0.00';
+    final fare = data['fareSLSH'] is num
+        ? money(data['fareSLSH'] as num)
+        : 'Qiime lama diiwaangelin';
+    final counterpart = widget.forDriver
+        ? (data['passengerName']?.toString() ?? 'Rakaab')
+        : (data['driverName']?.toString().isNotEmpty == true
+            ? data['driverName'].toString()
+            : 'Darawal wali lama qoondeyn');
+    final phone = widget.forDriver
+        ? (data['passengerPhone']?.toString() ?? '')
+        : (data['driverPhone']?.toString() ?? '');
+    final city = data['cityName']?.toString() ?? '';
+    final vehicle = data['vehicleType']?.toString() == 'bajaj'
+        ? 'BAJAAJ' : 'TAXI';
+
+    return Card(
+      color: const Color(0xFF1A2B3E),
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+        leading: CircleAvatar(
+          backgroundColor: _statusColor(status).withOpacity(0.15),
+          child: Icon(
+            status == 'completed' ? Icons.check_circle
+                : status == 'cancelled' ? Icons.cancel
+                : Icons.local_taxi,
+            color: _statusColor(status),
+          ),
+        ),
+        title: Text(counterpart, style: const TextStyle(
+          color: Colors.white, fontWeight: FontWeight.w800)),
+        subtitle: Text([
+          _statusLabel(status),
+          _dateLabel(data),
+          if (phone.isNotEmpty) phone,
+          if (city.isNotEmpty) city,
+          '${vehicle} • ${distance} KM',
+        ].join('\n'), style: const TextStyle(
+          color: Colors.white60, height: 1.45, fontSize: 12)),
+        trailing: Text(fare, textAlign: TextAlign.end, style: const TextStyle(
+          color: green, fontWeight: FontWeight.w800, fontSize: 12)),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final query = forDriver
-        ? db.collection('trips').where('driverId', isEqualTo: uid).limit(50)
-        : db.collection('trips').where('passengerUid', isEqualTo: uid).limit(50);
+    // Driver history is read from the driver's own trips only. Filtering is
+    // done locally so Day/Week/Month does not depend on a composite index.
+    final query = widget.forDriver
+        ? db.collection('trips').where('driverId', isEqualTo: widget.uid)
+        : db.collection('trips').where('passengerUid', isEqualTo: widget.uid).limit(50);
 
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: query.snapshots(),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return _panel('TAARIIKHDA SAFARRADA',
-            Text('Taariikhda lama soo qaadi karo: \${snapshot.error}'));
+            Text('Taariikhda lama soo qaadi karo: ${snapshot.error}'));
         }
         if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
           return _panel('TAARIIKHDA SAFARRADA',
@@ -1593,10 +1660,8 @@ class TripHistoryPanel extends StatelessWidget {
 
         final docs = [...(snapshot.data?.docs ?? [])];
         docs.sort((a, b) {
-          final av = a.data()['requestedAt'] ?? a.data()['createdAt'];
-          final bv = b.data()['requestedAt'] ?? b.data()['createdAt'];
-          final at = av is Timestamp ? av.millisecondsSinceEpoch : 0;
-          final bt = bv is Timestamp ? bv.millisecondsSinceEpoch : 0;
+          final at = _tripDate(a.data())?.millisecondsSinceEpoch ?? 0;
+          final bt = _tripDate(b.data())?.millisecondsSinceEpoch ?? 0;
           return bt.compareTo(at);
         });
 
@@ -1605,61 +1670,123 @@ class TripHistoryPanel extends StatelessWidget {
             const EmptyText('Weli safar taariikhda ku jira ma jiro.'));
         }
 
-        return _panel('TAARIIKHDA SAFARRADA', Column(
-          children: docs.map((doc) {
-            final data = doc.data();
-            final status = data['status']?.toString() ?? 'unknown';
-            final distance = data['distanceMeters'] is num
-                ? ((data['distanceMeters'] as num).toDouble() / 1000).toStringAsFixed(2)
-                : '0.00';
-            final fare = data['fareSLSH'] is num
-                ? money(data['fareSLSH'] as num)
-                : 'Qiime lama diiwaangelin';
-            final counterpart = forDriver
-                ? (data['passengerName']?.toString() ?? 'Rakaab')
-                : (data['driverName']?.toString().isNotEmpty == true
-                    ? data['driverName'].toString()
-                    : 'Darawal wali lama qoondeyn');
-            final phone = forDriver
-                ? (data['passengerPhone']?.toString() ?? '')
-                : (data['driverPhone']?.toString() ?? '');
-            final city = data['cityName']?.toString() ?? '';
-            final vehicle = data['vehicleType']?.toString() == 'bajaj'
-                ? 'BAJAAJ' : 'TAXI';
+        // Keep passenger history unchanged; the new reporting periods apply
+        // to the driver's own work history.
+        if (!widget.forDriver) {
+          return _panel('TAARIIKHDA SAFARRADA',
+            Column(children: docs.map(_tripCard).toList()));
+        }
 
-            return Card(
-              color: const Color(0xFF1A2B3E),
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-                leading: CircleAvatar(
-                  backgroundColor: _statusColor(status).withOpacity(0.15),
-                  child: Icon(
-                    status == 'completed' ? Icons.check_circle
-                        : status == 'cancelled' ? Icons.cancel
-                        : Icons.local_taxi,
-                    color: _statusColor(status),
-                  ),
-                ),
-                title: Text(counterpart,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-                subtitle: Text(
-                  [
-                    _statusLabel(status),
-                    _dateLabel(data),
-                    if (phone.isNotEmpty) phone,
-                    if (city.isNotEmpty) city,
-                    '$vehicle • $distance KM',
-                  ].join('\n'),
-                  style: const TextStyle(color: Colors.white60, height: 1.45, fontSize: 12),
-                ),
-                trailing: Text(fare, textAlign: TextAlign.end,
-                  style: const TextStyle(color: green, fontWeight: FontWeight.w800, fontSize: 12)),
-              ),
-            );
-          }).toList(),
+        final today = _dateOnly(DateTime.now());
+        final startDate = switch (_period) {
+          'week' => today.subtract(const Duration(days: 6)),
+          'month' => today.subtract(const Duration(days: 29)),
+          _ => today,
+        };
+
+        final filtered = docs.where((doc) {
+          final date = _tripDate(doc.data());
+          if (date == null) return false;
+          final day = _dateOnly(date);
+          return !day.isBefore(startDate) && !day.isAfter(today);
+        }).toList();
+
+        final completed = filtered.where((doc) =>
+            doc.data()['status']?.toString() == 'completed').toList();
+        final totalFare = completed.fold<num>(0, (sum, doc) =>
+            sum + ((doc.data()['fareSLSH'] as num?) ?? 0));
+        final totalDistance = completed.fold<double>(0, (sum, doc) =>
+            sum + (((doc.data()['distanceMeters'] as num?)?.toDouble() ?? 0) / 1000));
+
+        final grouped = <String, List<QueryDocumentSnapshot<Map<String, dynamic>>>>{};
+        for (final doc in filtered) {
+          final date = _tripDate(doc.data());
+          if (date == null) continue;
+          final key = '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+          grouped.putIfAbsent(key, () => []).add(doc);
+        }
+        final dayKeys = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
+
+        final periodTitle = switch (_period) {
+          'week' => 'TODDOBAADKII U DAMBEEYEY (7 MAALMOOD)',
+          'month' => 'BIL-KII U DAMBEEYEY (30 MAALMOOD)',
+          _ => 'MAANTA',
+        };
+
+        return _panel('TAARIIKHDA SAFARRADA DARAWALKA', Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'day', label: Text('Day'), icon: Icon(Icons.today)),
+                ButtonSegment(value: 'week', label: Text('Week'), icon: Icon(Icons.date_range)),
+                ButtonSegment(value: 'month', label: Text('Month'), icon: Icon(Icons.calendar_month)),
+              ],
+              selected: {_period},
+              onSelectionChanged: (selection) =>
+                  setState(() => _period = selection.first),
+              showSelectedIcon: false,
+            ),
+            const SizedBox(height: 14),
+            Text(periodTitle, style: const TextStyle(
+              color: green, fontWeight: FontWeight.w900, fontSize: 13)),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(child: _historyMetric(
+                'Safarro dhammaaday', '${completed.length}', Icons.check_circle_outline)),
+              const SizedBox(width: 7),
+              Expanded(child: _historyMetric(
+                'Masaafad', '${totalDistance.toStringAsFixed(1)} KM', Icons.route)),
+            ]),
+            const SizedBox(height: 7),
+            _historyMetric('Dakhliga safarrada dhammaaday',
+              money(totalFare), Icons.payments_outlined),
+            const SizedBox(height: 14),
+            if (filtered.isEmpty)
+              const EmptyText('Muddadan wax safar ah lagama helin.')
+            else
+              ...dayKeys.map((key) {
+                final date = _tripDate(grouped[key]!.first.data())!;
+                final label = '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 9, bottom: 5),
+                      child: Text(label, style: const TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.w900)),
+                    ),
+                    ...grouped[key]!.map(_tripCard),
+                  ],
+                );
+              }),
+          ],
         ));
       },
+    );
+  }
+
+  Widget _historyMetric(String label, String value, IconData icon) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1A2B3E),
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Row(children: [
+        Icon(icon, color: green, size: 20),
+        const SizedBox(width: 8),
+        Expanded(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: const TextStyle(color: Colors.white60, fontSize: 10)),
+            const SizedBox(height: 3),
+            Text(value, style: const TextStyle(
+              color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14)),
+          ],
+        )),
+      ]),
     );
   }
 }
