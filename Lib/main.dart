@@ -404,6 +404,60 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 }
 
+
+/// Yellow conventional taxi marker used for online drivers on the map.
+class TaxiMapMarker extends StatelessWidget {
+  const TaxiMapMarker({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 48,
+      height: 48,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          const Positioned(
+            top: 0,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Color(0xFFFFD400),
+                borderRadius: BorderRadius.all(Radius.circular(3)),
+                border: Border.fromBorderSide(
+                  BorderSide(color: Color(0xFF292929), width: 1.2),
+                ),
+              ),
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                child: Text(
+                  'TAXI',
+                  style: TextStyle(
+                    color: Color(0xFF191919),
+                    fontSize: 7,
+                    fontWeight: FontWeight.w900,
+                    height: 1,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.only(top: 7),
+            child: Icon(
+              Icons.directions_car_filled_rounded,
+              color: Color(0xFFFFD400),
+              size: 43,
+              shadows: [
+                Shadow(color: Color(0xCC000000), blurRadius: 3, offset: Offset(0, 2)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 // PASSENGER ACCESS: NAME + PHONE ONLY (NO PASSWORD / NO SMS OTP)
 class PhoneLoginScreen extends StatefulWidget {
   const PhoneLoginScreen({super.key});
@@ -976,13 +1030,9 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
           point: LatLng(lat, lng),
           width: 55,
           height: 55,
-          child: Icon(
-            data['vehicleType']?.toString() == 'bajaj'
-                ? Icons.electric_rickshaw
-                : Icons.local_taxi,
-            color: Colors.yellow,
-            size: 38,
-          ),
+          child: data['vehicleType']?.toString() == 'bajaj'
+              ? const Icon(Icons.electric_rickshaw, color: Colors.yellow, size: 38)
+              : const TaxiMapMarker(),
         ),
       );
     }
@@ -3123,8 +3173,7 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                                         point: LatLng(driverLat!, driverLng!),
                                         width: 42,
                                         height: 42,
-                                        child: const Icon(Icons.local_taxi,
-                                          color: green, size: 34),
+                                        child: const TaxiMapMarker(),
                                       ),
                                   ]),
                                   RichAttributionWidget(
