@@ -155,12 +155,16 @@ service cloud.firestore {
               && request.resource.data.diff(resource.data).affectedKeys()
                   .hasOnly([
                     'status', 'driverName', 'driverPhone',
-                    'driverVehicle', 'driverPlate', 'respondedAt'
+                    'driverVehicle', 'driverPlate', 'driverPhotoUrl',
+                    'respondedAt'
                   ])
               && request.resource.data.driverName is string
               && request.resource.data.driverPhone is string
               && request.resource.data.driverVehicle == get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.vehicle
               && request.resource.data.driverPlate == get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.plate
+              && request.resource.data.driverPhotoUrl is string
+              && request.resource.data.driverPhotoUrl
+                  == get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.get('profilePhotoUrl', '')
               && request.resource.data.respondedAt == request.time
             )
             ||
