@@ -67,7 +67,6 @@ Future<void> initializeTripNotifications() async {
           enableVibration: true,
           category: AndroidNotificationCategory.call,
           audioAttributesUsage: AudioAttributesUsage.alarm,
-          visibility: NotificationVisibility.public,
           ticker: 'DALAB CUSUB • RYAN TAXI',
         ),
       ),
