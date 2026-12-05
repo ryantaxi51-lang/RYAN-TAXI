@@ -799,13 +799,8 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     if (mounted) setState(() => locating = true);
 
     try {
-      final serviceEnabled =
-          await Geolocator.isLocationServiceEnabled();
-
-      if (!serviceEnabled) {
-        throw Exception('Daar GPS-ka telefoonka.');
-      }
-
+      // Ask the passenger for foreground location access as soon as the
+      // passenger dashboard opens, before checking whether GPS is switched on.
       LocationPermission permission =
           await Geolocator.checkPermission();
 
@@ -815,7 +810,18 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
 
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        throw Exception('Oggolaanshaha GPS-ka lama helin.');
+        throw Exception(
+          permission == LocationPermission.deniedForever
+              ? 'Oggolaanshaha GPS-ka waa la diiday. Ka fur Settings-ka telefoonka oo u oggolow RYAN TAXI inuu isticmaalo goobta.'
+              : 'Oggolaanshaha GPS-ka lama helin.',
+        );
+      }
+
+      final serviceEnabled =
+          await Geolocator.isLocationServiceEnabled();
+
+      if (!serviceEnabled) {
+        throw Exception('Oggolaanshaha waa la helay. Hadda daar GPS-ka telefoonka.');
       }
 
       final position = await Geolocator.getCurrentPosition(
