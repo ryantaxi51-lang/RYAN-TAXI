@@ -1151,6 +1151,64 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
               ]),
             ),
             Positioned(
+              top: 58, left: 16, right: 16,
+              child: Row(children: [
+                Expanded(child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xE6191919),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.white24),
+                  ),
+                  child: Row(children: [
+                    Icon(
+                      passengerLocation == null ? Icons.location_searching : Icons.my_location,
+                      color: passengerLocation == null ? Colors.orangeAccent : green,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          passengerLocation == null ? 'GOOBTA GPS-KA' : (passengerCityName ?? 'GOOBTAADA'),
+                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          passengerLocation == null
+                              ? (locating ? 'Goobtaada ayaa la raadinayaa...' : 'Daar GPS-ka si laguu helo')
+                              : 'Goobtaada hadda ayaa qaadis ahaan loo adeegsanayaa',
+                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white70, fontSize: 10),
+                        ),
+                      ],
+                    )),
+                  ]),
+                )),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xE6191919),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: green.withOpacity(0.55)),
+                  ),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text(
+                      onlineDrivers.values.where((d) =>
+                        passengerCityId == null || d['cityId']?.toString() == passengerCityId
+                      ).length.toString(),
+                      style: const TextStyle(color: green, fontSize: 17, fontWeight: FontWeight.w900),
+                    ),
+                    const Text('DARAWAL', style: TextStyle(color: Colors.white70, fontSize: 8, fontWeight: FontWeight.w800)),
+                  ]),
+                ),
+              ]),
+            ),
+            Positioned(
               right: 14, bottom: screen.height * 0.46,
               child: Material(
                 color: Colors.white, shape: const CircleBorder(),
@@ -4360,7 +4418,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
           StatCard(title: 'Darawallada', value: drivers.length.toString(), icon: Icons.directions_car),
           StatCard(title: 'Sugaya ansixinta', value: pending.toString(), icon: Icons.pending_actions),
           StatCard(title: 'Rakaabka', value: passengers.length.toString(), icon: Icons.people_alt),
-          StatCard(title: 'Safarrada', value: trips.length.toString(), icon: Icons.route),
+          StatCard(title: 'Dhammaan safarrada', value: trips.length.toString(), icon: Icons.route),
+          StatCard(title: 'Safarro socda', value: trips.where((t) =>
+            ['requested', 'accepted', 'ongoing'].contains(t.data()['status'])).length.toString(),
+            icon: Icons.local_taxi),
+          StatCard(title: 'Safarro dhammaaday', value: trips.where((t) =>
+            t.data()['status'] == 'completed').length.toString(), icon: Icons.task_alt),
         ],
       ),
       const SizedBox(height: 14),
