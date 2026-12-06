@@ -7,6 +7,7 @@ on:
     branches:
       - main
       - split/ryan-drive-first
+      - split/ryan-taxi-passenger
   workflow_dispatch:
 
 concurrency:
@@ -335,7 +336,7 @@ jobs:
 
       - name: Configure app identity for the selected RYAN app
         env:
-          RYAN_APP_MODE: ${{ github.ref == 'refs/heads/split/ryan-drive-first' && 'driver' || 'combined' }}
+          RYAN_APP_MODE: ${{ github.ref == 'refs/heads/split/ryan-drive-first' && 'driver' || (github.ref == 'refs/heads/split/ryan-taxi-passenger' && 'passenger' || 'combined') }}
         run: |
           python3 - <<'PY'
           import os
@@ -369,7 +370,7 @@ jobs:
         env:
           BUILD_NUMBER: ${{ github.run_number }}
           MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
-          RYAN_APP_MODE: ${{ github.ref == 'refs/heads/split/ryan-drive-first' && 'driver' || 'combined' }}
+          RYAN_APP_MODE: ${{ github.ref == 'refs/heads/split/ryan-drive-first' && 'driver' || (github.ref == 'refs/heads/split/ryan-taxi-passenger' && 'passenger' || 'combined') }}
         run: |
           flutter build apk --debug \
             --dart-define=MAPBOX_ACCESS_TOKEN="$MAPBOX_ACCESS_TOKEN" \
