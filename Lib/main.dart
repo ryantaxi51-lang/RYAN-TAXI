@@ -107,7 +107,7 @@ const green = Color(0xFF43A653);
 const dark = Color(0xFF191919);
 const card = Color(0xFF263238);
 
-const adminUid = 'hXMwa0PlTSZ5Bea29qacQHRBdMc2';
+const adminUid = 'hXMwa0PlTSZ5Bea29qacQHRBdMc2B';
 const adminEmail = 'ryanadmin@ryantaxi.app';
 const adminUsername = 'ryanadmin';
 
