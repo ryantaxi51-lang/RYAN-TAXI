@@ -6253,6 +6253,84 @@ class DriverAdminCard extends StatelessWidget {
     required this.data,
   });
 
+  Widget documentPreview(String title, Map<String, dynamic>? document) {
+    final url = document?['imageUrl']?.toString() ?? '';
+    final idNumber = document?['idNumber']?.toString() ?? '—';
+    return Card(
+      color: const Color(0xFF1A2B3E),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white)),
+          const SizedBox(height: 4),
+          Text('Lambarka aqoonsiga: $idNumber', style: const TextStyle(color: Colors.white70)),
+          const SizedBox(height: 8),
+          if (url.isEmpty)
+            const Text('Sawirka lama hayo.', style: TextStyle(color: Colors.orangeAccent))
+          else
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.network(
+                url,
+                height: 190,
+                width: double.infinity,
+                fit: BoxFit.contain,
+                loadingBuilder: (context, child, progress) => progress == null
+                    ? child
+                    : const SizedBox(height: 190, child: Center(child: CircularProgressIndicator())),
+                errorBuilder: (_, __, ___) => const SizedBox(
+                  height: 90,
+                  child: Center(child: Text('Sawirka lama soo bandhigi karin. Hubi Storage Rules iyo URL-ka.')),
+                ),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  void showDriverDocuments(BuildContext context) {
+    final docs = data['documents'] is Map
+        ? Map<String, dynamic>.from(data['documents'] as Map)
+        : <String, dynamic>{};
+    final book = docs['vehicleBook'] is Map
+        ? Map<String, dynamic>.from(docs['vehicleBook'] as Map) : null;
+    final licence = docs['licence'] is Map
+        ? Map<String, dynamic>.from(docs['licence'] as Map) : null;
+    final identity = docs['identityCard'] is Map
+        ? Map<String, dynamic>.from(docs['identityCard'] as Map) : null;
+    final profileUrl = data['profilePhotoUrl']?.toString() ?? '';
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF101C2B),
+        title: Text('DOKUMENTIYADA • ${data['name'] ?? 'DARAWAL'}'),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('SAWIRKA DARAWALKA', style: TextStyle(fontWeight: FontWeight.w900, color: green)),
+              const SizedBox(height: 8),
+              if (profileUrl.isNotEmpty)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.network(profileUrl, height: 210, fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Text('Sawirka darawalka lama soo bandhigi karin.')),
+                )
+              else
+                const Text('Sawirka darawalka lama hayo.'),
+              const SizedBox(height: 14),
+              documentPreview('BUUGGA GAADHIGA', book),
+              documentPreview('LICENCE-KA', licence),
+              documentPreview('KAADHKA AQOONSIGA', identity),
+            ]),
+          ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('XIR'))],
+      ),
+    );
+  }
+
   Future<void> changeStatus(
     BuildContext context,
     String status,
@@ -6326,9 +6404,28 @@ class DriverAdminCard extends StatelessWidget {
                 fontSize: 17,
               ),
             ),
-            Text('Telefoon: ${data['phone'] ?? '—'}'),
-            Text('Gaadhi: ${data['vehicle'] ?? '—'}'),
-            Text('Taariko: ${data['plate'] ?? '—'}'),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if ((data['profilePhotoUrl']?.toString() ?? '').isNotEmpty)
+                CircleAvatar(
+                  radius: 27,
+                  backgroundImage: NetworkImage(data['profilePhotoUrl'].toString()),
+                )
+              else
+                const CircleAvatar(radius: 27, child: Icon(Icons.person)),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Telefoon: ${data['phone'] ?? '—'}'),
+                Text('Gaadhi: ${data['vehicle'] ?? '—'}'),
+                Text('Nooca: ${data['vehicleType'] ?? '—'}  •  Midab: ${data['vehicleColor'] ?? '—'}'),
+                Text('Taariko: ${data['plate'] ?? '—'}'),
+              ])),
+            ]),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => showDriverDocuments(context),
+              icon: const Icon(Icons.folder_open),
+              label: const Text('EEG SAWIRRADA IYO DUKUMENTIYADA'),
+            ),
             DropdownButtonFormField<String>(
               value: defaultServiceAreas.any((c) => c['id'] == data['cityId'])
                   ? data['cityId']?.toString() : null,
