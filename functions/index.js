@@ -468,22 +468,30 @@ exports.expireTripRequest = onTaskDispatched(
     // authoritative Firestore driver profile and continue to the next one
     // instead of abandoning dispatch when the closest candidate is invalid.
     let nextDriverId = null;
+    let nextDriverToken = null;
     for (const candidate of candidates) {
       const candidateSnapshot = await db.collection("drivers").doc(candidate.driverId).get();
       if (!candidateSnapshot.exists) continue;
       const driver = candidateSnapshot.data();
       if (driver.status !== "approved" || driver.online !== true ||
           driver.cityId !== cityId || driver.vehicleType !== vehicleType) continue;
+
+      // Do not assign a background request to a driver who cannot receive
+      // its push alert; keep looking for the next eligible nearby driver.
+      const candidateTokenSnapshot = await db.collection("driverPushTokens")
+        .doc(candidate.driverId).get();
+      const candidateToken = clean(candidateTokenSnapshot.data()?.token, 4096);
+      if (!candidateToken) continue;
+
       nextDriverId = candidate.driverId;
+      nextDriverToken = candidateToken;
       break;
     }
 
-    if (!nextDriverId) {
+    if (!nextDriverId || !nextDriverToken) {
       await retryTripExpiry(tripId, expectedDriverId, assignedAt);
       return;
     }
-
-    const tokenSnapshot = await db.collection("driverPushTokens").doc(nextDriverId).get();
     const forwarded = await db.runTransaction(async (tx) => {
       const latest = await tx.get(tripRef);
       if (!latest.exists) return false;
@@ -512,11 +520,9 @@ exports.expireTripRequest = onTaskDispatched(
     });
 
     if (!forwarded) return;
-    const token = clean(tokenSnapshot.data()?.token, 4096);
-    if (token) {
-      try {
+    try {
         await admin.messaging().send({
-          token,
+          token: nextDriverToken,
           notification: {
             title: "DALAB CUSUB • RYAN TAXI",
             body: "Dalab cusub ayaa laguu soo gudbiyey. Fur app-ka oo ka jawaab 15 ilbiriqsi gudahood.",
@@ -540,10 +546,8 @@ exports.expireTripRequest = onTaskDispatched(
           await db.collection("driverPushTokens").doc(nextDriverId).delete().catch(() => {});
         }
         console.error("Forwarded trip push failed:", tripId, error.code || error.message);
+        throw error;
       }
-    } else {
-      console.error("Replacement driver has no registered push token:", nextDriverId, tripId);
-    }
 
     console.log("Expired trip automatically forwarded:", {
       tripId, fromDriver: expectedDriverId, toDriver: nextDriverId,
