@@ -85,8 +85,10 @@ service cloud.firestore {
         && (request.resource.data.get('pickupScheduledAt', null) == null
           || request.resource.data.pickupScheduledAt is timestamp)
         && request.resource.data.requestedAt == request.time
-        && get(/databases/$(database)/documents/drivers/$(request.resource.data.driverId)).data.status == 'approved'
-        && get(/databases/$(database)/documents/drivers/$(request.resource.data.driverId)).data.online == true;
+        // Live availability is sourced from Realtime Database onlineDrivers.
+        // Do not require the asynchronously mirrored Firestore `online` flag here:
+        // that creates a race immediately after a driver switches ONLINE.
+        && get(/databases/$(database)/documents/drivers/$(request.resource.data.driverId)).data.status == 'approved';
 
       allow read: if isAdmin()
         || (signedIn() && resource.data.passengerUid == request.auth.uid)
