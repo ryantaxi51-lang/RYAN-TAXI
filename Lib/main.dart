@@ -5,6 +5,8 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'app_language.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -99,6 +101,7 @@ Future<void> main() async {
       allowWifiLock: true,
     ),
   );
+  await AppLanguage.load();
   runApp(const RyanTaxiApp());
 }
 
@@ -411,19 +414,33 @@ class RyanTaxiApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: isRyanDriveBuild ? 'RYAN DRIVE' : 'RYAN TAXI',
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: dark,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: green,
-          brightness: Brightness.dark,
+    return ValueListenableBuilder<String>(
+      valueListenable: AppLanguage.locale,
+      builder: (context, language, _) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        title: isRyanDriveBuild ? 'RYAN DRIVE' : 'RYAN TAXI',
+        locale: Locale(language),
+        supportedLocales: const [Locale('en'), Locale('so'), Locale('ar')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        builder: (context, child) => Directionality(
+          textDirection: language == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+          child: child ?? const SizedBox.shrink(),
         ),
-        useMaterial3: true,
+        theme: ThemeData(
+          brightness: Brightness.dark,
+          scaffoldBackgroundColor: dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: green,
+            brightness: Brightness.dark,
+          ),
+          useMaterial3: true,
+        ),
+        home: const SplashScreen(),
       ),
-      home: const SplashScreen(),
     );
   }
 }
@@ -447,6 +464,12 @@ class _SplashScreenState extends State<SplashScreen> {
 
   Future<void> _openSavedSession() async {
     if (!mounted) return;
+    if (AppLanguage.current == null) {
+      await Navigator.push(context, MaterialPageRoute(
+        builder: (_) => const LanguageSelectionScreen(),
+      ));
+      if (!mounted) return;
+    }
     Widget destination = initialEntryScreen();
     final user = auth.currentUser;
 
@@ -682,7 +705,8 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
             padding: const EdgeInsets.all(25),
             child: Column(
               children: [
-                const SizedBox(height: 35),
+                const Align(alignment: Alignment.centerRight, child: LanguagePickerButton()),
+                const SizedBox(height: 18),
                 const Icon(Icons.local_taxi, size: 90, color: green),
                 const SizedBox(height: 20),
                 const Text(
@@ -2508,6 +2532,7 @@ class RyanDriveEntryScreen extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
+                const Align(alignment: Alignment.centerRight, child: LanguagePickerButton()),
                 const Icon(Icons.directions_car_filled_rounded, color: green, size: 86),
                 const SizedBox(height: 18),
                 const Text('RYAN DRIVE', style: TextStyle(fontSize: 29, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
