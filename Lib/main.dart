@@ -2420,7 +2420,7 @@ class RyanDriveEntryScreen extends StatelessWidget {
                   height: 56,
                   child: ElevatedButton.icon(
                     onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DriverLoginScreen())),
-                    icon: const Icon(Icons.steering),
+                    icon: const Icon(Icons.directions_car_filled_rounded),
                     label: const Text('DARAWAL - GAL'),
                     style: ElevatedButton.styleFrom(backgroundColor: green, foregroundColor: Colors.white),
                   ),
