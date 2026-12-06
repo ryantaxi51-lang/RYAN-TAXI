@@ -185,6 +185,9 @@ service cloud.firestore {
             (
               resource.data.status == 'accepted'
               && request.resource.data.status == 'arrived'
+              && (!('pickupScheduledAt' in resource.data)
+                  || resource.data.pickupScheduledAt == null
+                  || request.time >= resource.data.pickupScheduledAt)
               && request.resource.data.diff(resource.data).affectedKeys()
                   .hasOnly(['status', 'arrivedAt', 'arrivedLatitude', 'arrivedLongitude', 'lastLatitude', 'lastLongitude', 'distanceUpdatedAt'])
               && request.resource.data.arrivedAt == request.time
@@ -202,6 +205,9 @@ service cloud.firestore {
             (
               resource.data.status == 'arrived'
               && request.resource.data.status == 'ongoing'
+              && (!('pickupScheduledAt' in resource.data)
+                  || resource.data.pickupScheduledAt == null
+                  || request.time >= resource.data.pickupScheduledAt)
               && request.resource.data.diff(resource.data).affectedKeys()
                   .hasOnly([
                     'status', 'startedAt', 'startLatitude', 'startLongitude',

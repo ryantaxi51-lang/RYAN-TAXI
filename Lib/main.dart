@@ -3351,13 +3351,15 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
   bool actionLoading = false;
   static const int requestResponseSeconds = 15;
   final Map<String, Timer> _requestTimers = {};
+  final Map<String, Timer> _scheduledActivationTimers = {};
+  final Map<String, Timer> _acceptedApproachTimers = {};
   final Map<String, DateTime> _requestDeadlines = {};
   final Map<String, double> _requestProgress = {};
   final Set<String> _autoForwarding = {};
   final Set<String> _expiredRequests = {};
 
   void _syncRequestCountdowns(
-    List<QueryDocumentSnapshot<Map<String, dynamic>>> requests,
+    List<DocumentSnapshot<Map<String, dynamic>>> requests,
   ) {
     final activeIds = requests.map((doc) => doc.id).toSet();
     for (final id in _requestTimers.keys.toList()) {
@@ -3369,32 +3371,61 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
         _expiredRequests.remove(id);
       }
     }
+    for (final id in _scheduledActivationTimers.keys.toList()) {
+      if (!activeIds.contains(id)) _scheduledActivationTimers.remove(id)?.cancel();
+    }
 
     for (final doc in requests) {
-      if (_requestTimers.containsKey(doc.id) || _autoForwarding.contains(doc.id) || _expiredRequests.contains(doc.id)) {
+      if (!doc.exists) continue;
+      final data = doc.data() ?? <String, dynamic>{};
+      final scheduleValue = data['pickupScheduledAt'];
+      final scheduledAt = scheduleValue is Timestamp ? scheduleValue.toDate() : null;
+      final now = DateTime.now();
+
+      if (scheduledAt != null && scheduledAt.isAfter(now)) {
+        if (!_scheduledActivationTimers.containsKey(doc.id)) {
+          _scheduledActivationTimers[doc.id] = Timer(scheduledAt.difference(now), () async {
+            _scheduledActivationTimers.remove(doc.id);
+            if (!mounted) return;
+            try {
+              final latest = await db.collection('trips').doc(doc.id).get();
+              final latestData = latest.data();
+              if (latest.exists && latestData != null &&
+                  latestData['status'] == 'requested' &&
+                  latestData['driverId'] == widget.driverId) {
+                _syncRequestCountdowns([latest]);
+                if (mounted) setState(() {});
+              }
+            } catch (e) {
+              debugPrint('RYAN TAXI scheduled request activation failed: $e');
+            }
+          });
+        }
         continue;
       }
-      final data = doc.data();
-      final assignedAt = data['forwardedAt'] is Timestamp
-          ? (data['forwardedAt'] as Timestamp).toDate()
+      _scheduledActivationTimers.remove(doc.id)?.cancel();
+      if (_requestTimers.containsKey(doc.id) ||
+          _autoForwarding.contains(doc.id) ||
+          _expiredRequests.contains(doc.id)) continue;
+
+      final assignedValue = data['forwardedAt'] is Timestamp
+          ? data['forwardedAt'] as Timestamp
           : data['requestedAt'] is Timestamp
-              ? (data['requestedAt'] as Timestamp).toDate()
-              : DateTime.now();
-      final deadline = assignedAt.add(
-        const Duration(seconds: requestResponseSeconds),
-      );
+              ? data['requestedAt'] as Timestamp
+              : null;
+      var assignedAt = assignedValue?.toDate() ?? now;
+      if (scheduledAt != null && scheduledAt.isAfter(assignedAt)) {
+        assignedAt = scheduledAt;
+      }
+      final deadline = assignedAt.add(const Duration(seconds: requestResponseSeconds));
       _requestDeadlines[doc.id] = deadline;
 
       void tick(Timer timer) {
-        if (!mounted) {
-          timer.cancel();
-          return;
-        }
+        if (!mounted) { timer.cancel(); return; }
         final remaining = deadline.difference(DateTime.now()).inMilliseconds;
-        final progress = (1 -
-                (remaining /
-                    const Duration(seconds: requestResponseSeconds).inMilliseconds))
-            .clamp(0.0, 1.0).toDouble();
+        final progress = (1 - remaining /
+          const Duration(seconds: requestResponseSeconds).inMilliseconds)
+          .clamp(0.0, 1.0).toDouble();
         setState(() => _requestProgress[doc.id] = progress);
         if (remaining <= 0) {
           timer.cancel();
@@ -3405,12 +3436,35 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
           }
         }
       }
-
-      _requestTimers[doc.id] = Timer.periodic(
-        const Duration(milliseconds: 150),
-        tick,
-      );
+      _requestTimers[doc.id] = Timer.periodic(const Duration(milliseconds: 150), tick);
       tick(_requestTimers[doc.id]!);
+    }
+  }
+
+  void _syncAcceptedApproachTimers(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> trips,
+  ) {
+    final activeIds = trips.map((doc) => doc.id).toSet();
+    for (final id in _acceptedApproachTimers.keys.toList()) {
+      if (!activeIds.contains(id)) _acceptedApproachTimers.remove(id)?.cancel();
+    }
+    for (final doc in trips) {
+      final value = doc.data()['pickupScheduledAt'];
+      if (value is! Timestamp) {
+        _acceptedApproachTimers.remove(doc.id)?.cancel();
+        continue;
+      }
+      final scheduledAt = value.toDate();
+      if (!scheduledAt.isAfter(DateTime.now())) {
+        _acceptedApproachTimers.remove(doc.id)?.cancel();
+        continue;
+      }
+      if (!_acceptedApproachTimers.containsKey(doc.id)) {
+        _acceptedApproachTimers[doc.id] = Timer(scheduledAt.difference(DateTime.now()), () {
+          _acceptedApproachTimers.remove(doc.id);
+          if (mounted) setState(() {});
+        });
+      }
     }
   }
 
@@ -3661,6 +3715,10 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
             data['driverId'] != widget.driverId || data['status'] != 'accepted') {
           throw Exception('Safarkan hadda lama xaqiijin karo.');
         }
+        final scheduledValue = data['pickupScheduledAt'];
+        if (scheduledValue is Timestamp && scheduledValue.toDate().isAfter(DateTime.now())) {
+          throw Exception('Waqtiga ballanta wali ma gaarin. Sug waqtiga qaadista.');
+        }
         transaction.update(ref, {
           'status': 'arrived',
           'arrivedAt': FieldValue.serverTimestamp(),
@@ -3691,6 +3749,10 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
         if (!snap.exists || data == null ||
             data['driverId'] != widget.driverId || data['status'] != 'arrived') {
           throw Exception('Marka hore xaqiiji inaad goobta rakaabka timid.');
+        }
+        final scheduledValue = data['pickupScheduledAt'];
+        if (scheduledValue is Timestamp && scheduledValue.toDate().isAfter(DateTime.now())) {
+          throw Exception('Safarka lama bilaabi karo ka hor waqtiga ballanta.');
         }
         transaction.update(ref, {
           'status': 'ongoing',
@@ -3986,7 +4048,15 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
     for (final timer in _requestTimers.values) {
       timer.cancel();
     }
+    for (final timer in _scheduledActivationTimers.values) {
+      timer.cancel();
+    }
+    for (final timer in _acceptedApproachTimers.values) {
+      timer.cancel();
+    }
     _requestTimers.clear();
+    _scheduledActivationTimers.clear();
+    _acceptedApproachTimers.clear();
     super.dispose();
   }
 
@@ -4006,6 +4076,7 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
         final activeTrip = ongoingTrips.isEmpty ? null : ongoingTrips.first;
         final acceptedTrips = docs.where((d) =>
           ['accepted', 'arrived'].contains(d.data()['status'])).toList();
+        _syncAcceptedApproachTimers(acceptedTrips);
         if (activeTrip != null) {
           beginTripTracking(activeTrip.id);
         } else if (acceptedTrips.isNotEmpty) {
@@ -4035,8 +4106,34 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(doc.data()['status'] == 'arrived' ? 'DARAWALKU WUU YIMID' : 'SAFAR LA AQBALAY',
-                          style: const TextStyle(fontWeight: FontWeight.bold, color: green)),
+                      Builder(builder: (context) {
+                        final value = doc.data()['pickupScheduledAt'];
+                        final when = value is Timestamp ? value.toDate().toLocal() : null;
+                        final futureBooking = when != null && when.isAfter(DateTime.now());
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              futureBooking ? 'BALLAN LA AQBALAY' :
+                                doc.data()['status'] == 'arrived' ? 'DARAWALKU WUU YIMID' : 'SAFAR LA AQBALAY',
+                              style: const TextStyle(fontWeight: FontWeight.bold, color: green),
+                            ),
+                            if (when != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  'WAQTIGA QAADISTA: ${MaterialLocalizations.of(context).formatMediumDate(when)} • ${TimeOfDay.fromDateTime(when).format(context)}',
+                                  style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.orangeAccent),
+                                ),
+                              ),
+                            if (futureBooking)
+                              const Padding(
+                                padding: EdgeInsets.only(top: 6),
+                                child: Text('Ballanta waa la xaqiijiyey. Xaqiijinta imaanshaha waxay furmaysaa marka waqtiga qaadistu gaaro.', style: TextStyle(color: Colors.white70)),
+                              ),
+                          ],
+                        );
+                      }),
                       Text('Magaca rakaabka: ${doc.data()['passengerName'] ?? 'Rakaab'}'),
                       Text('Telefoonka rakaabka: ${doc.data()['passengerPhone'] ?? '—'}'),
                       if ((doc.data()['passengerPhone'] ?? '').toString().isNotEmpty)
@@ -4102,7 +4199,9 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                         const Text('Khariidadda rakaabka iyo goobtaada GPS way is cusboonaysiinayaan inta aad u socoto.'),
                       ],
                       const SizedBox(height: 8),
-                      if (doc.data()['status'] == 'accepted')
+                      if (doc.data()['status'] == 'accepted' &&
+                          !(doc.data()['pickupScheduledAt'] is Timestamp &&
+                            (doc.data()['pickupScheduledAt'] as Timestamp).toDate().isAfter(DateTime.now())))
                         ElevatedButton.icon(
                           onPressed: actionLoading ? null : () => markArrived(doc.id),
                           style: ElevatedButton.styleFrom(backgroundColor: green),
@@ -4197,8 +4296,26 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('DALAB CUSUB',
-                          style: TextStyle(fontWeight: FontWeight.bold, color: green)),
+                      Builder(builder: (context) {
+                        final value = data['pickupScheduledAt'];
+                        final when = value is Timestamp ? value.toDate().toLocal() : null;
+                        final futureBooking = when != null && when.isAfter(DateTime.now());
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(futureBooking ? 'DALAB JADWALAYSAN' : 'DALAB CUSUB',
+                              style: const TextStyle(fontWeight: FontWeight.bold, color: green)),
+                            if (when != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  'WAQTIGA QAADISTA: ${MaterialLocalizations.of(context).formatMediumDate(when)} • ${TimeOfDay.fromDateTime(when).format(context)}',
+                                  style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.orangeAccent),
+                                ),
+                              ),
+                          ],
+                        );
+                      }),
                       Text('Magaca rakaabka: ${data['passengerName'] ?? 'Rakaab'}'),
                       Text('Telefoonka rakaabka: ${data['passengerPhone'] ?? '—'}'),
                       if ((data['passengerPhone'] ?? '').toString().isNotEmpty)
@@ -4208,51 +4325,57 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                           label: const Text('WAC RAKAABKA'),
                         ),
                       const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.22),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.white24),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Text(
-                                  'WAQTIGA JAWAABTA',
-                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900),
-                                ),
-                                Text(
-                                  '${_secondsLeftForRequest(doc.id)}s',
-                                  style: const TextStyle(color: green, fontWeight: FontWeight.w900),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 7),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(20),
-                              child: LinearProgressIndicator(
-                                value: _progressForRequest(doc.id),
-                                minHeight: 12,
-                                backgroundColor: Colors.white24,
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  _progressForRequest(doc.id) >= 0.75
-                                      ? Colors.orange
-                                      : green,
+                      if (data['pickupScheduledAt'] is Timestamp &&
+                          (data['pickupScheduledAt'] as Timestamp).toDate().isAfter(DateTime.now()))
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.orangeAccent.withValues(alpha: 0.7)),
+                          ),
+                          child: const Text(
+                            'Ballantan lama dhaafinayo 15 ilbiriqsi. Waxaad hadda AQBALI kartaa si aad u xaqiijiso ballanta; haddii aan la aqbalin, jawaab-celintu waxay bilaabmaysaa waqtiga qaadista.',
+                            style: TextStyle(fontSize: 12, color: Colors.white70),
+                          ),
+                        )
+                      else
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.white24),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text('WAQTIGA JAWAABTA',
+                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900)),
+                                  Text('${_secondsLeftForRequest(doc.id)}s',
+                                    style: const TextStyle(color: green, fontWeight: FontWeight.w900)),
+                                ],
+                              ),
+                              const SizedBox(height: 7),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(20),
+                                child: LinearProgressIndicator(
+                                  value: _progressForRequest(doc.id),
+                                  minHeight: 12,
+                                  backgroundColor: Colors.white24,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    _progressForRequest(doc.id) >= 0.75 ? Colors.orange : green),
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 5),
-                            const Text(
-                              'Haddii aad AQBAL weydo inta xariiqdu buuxsamayso, dalabku si toos ah ayuu ugu gudbayaa darawal kale.',
-                              style: TextStyle(fontSize: 11, color: Colors.white70),
-                            ),
-                          ],
+                              const SizedBox(height: 5),
+                              const Text('Haddii aad AQBAL weydo inta xariiqdu buuxsamayso, dalabku si toos ah ayuu ugu gudbayaa darawal kale.',
+                                style: TextStyle(fontSize: 11, color: Colors.white70)),
+                            ],
+                          ),
                         ),
-                      ),
                       const SizedBox(height: 10),
                       Row(
                         children: [
