@@ -169,8 +169,8 @@ service cloud.firestore {
             )
             ||
             (
-              resource.data.status == 'accepted'
-              && request.resource.data.status == 'accepted'
+              resource.data.status in ['accepted', 'arrived']
+              && request.resource.data.status == resource.data.status
               && request.resource.data.diff(resource.data).affectedKeys()
                   .hasOnly(['lastLatitude', 'lastLongitude', 'distanceUpdatedAt'])
               && request.resource.data.lastLatitude is number
@@ -184,6 +184,23 @@ service cloud.firestore {
             ||
             (
               resource.data.status == 'accepted'
+              && request.resource.data.status == 'arrived'
+              && request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['status', 'arrivedAt', 'arrivedLatitude', 'arrivedLongitude', 'lastLatitude', 'lastLongitude', 'distanceUpdatedAt'])
+              && request.resource.data.arrivedAt == request.time
+              && request.resource.data.arrivedLatitude is number
+              && request.resource.data.arrivedLatitude >= -90
+              && request.resource.data.arrivedLatitude <= 90
+              && request.resource.data.arrivedLongitude is number
+              && request.resource.data.arrivedLongitude >= -180
+              && request.resource.data.arrivedLongitude <= 180
+              && request.resource.data.lastLatitude == request.resource.data.arrivedLatitude
+              && request.resource.data.lastLongitude == request.resource.data.arrivedLongitude
+              && request.resource.data.distanceUpdatedAt == request.time
+            )
+            ||
+            (
+              resource.data.status == 'arrived'
               && request.resource.data.status == 'ongoing'
               && request.resource.data.diff(resource.data).affectedKeys()
                   .hasOnly([
