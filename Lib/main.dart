@@ -2540,27 +2540,11 @@ class _PassengerTripStatusState extends State<PassengerTripStatus> {
                 ],
                 if (status == 'ongoing') ...[
                   const Divider(),
-                  Text('Sugitaan: ${trip['waitingStatus'] == 'active' ? 'WAA SOCDAA' : trip['waitingStatus'] == 'requested' ? 'CODSIGAAGA WAA LA DIRAY' : 'MA JIRO'}',
+                  Text('Sugitaan: ${trip['waitingStatus'] == 'active' ? 'DARAWALKU WUU SUGAYAA' : trip['waitingStatus'] == 'stopped' ? 'WAA LA JOOJIYEY' : 'MA JIRO'}',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontWeight: FontWeight.bold, color: green)),
                   if (trip['waitingStatus'] == 'active')
-                    Text('Lacagta sugitaanka ee la ururiyey: ${money((trip['waitingFareSLSH'] as num?) ?? 0)}'),
-                  if (trip['waitingStatus'] != 'active' && trip['waitingStatus'] != 'requested')
-                    ElevatedButton.icon(
-                      onPressed: () async {
-                        try {
-                          await db.collection('trips').doc(docs.first.id).update({
-                            'waitingStatus': 'requested',
-                            'waitingRequestedAt': FieldValue.serverTimestamp(),
-                          });
-                        } catch (e) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Codsiga sugitaanka lama dirin: $e')));
-                        }
-                      },
-                      icon: const Icon(Icons.hourglass_top),
-                      label: const Text('CODSO SUGITAAN'),
-                    ),
+                    Text('Lacagta sugitaanka: ${money((trip['waitingFareSLSH'] as num?) ?? 0)}'),
                 ],
                 if (status == 'completed') ...[
                   const Divider(),
