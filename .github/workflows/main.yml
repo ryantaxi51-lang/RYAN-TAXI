@@ -120,6 +120,11 @@ jobs:
         run: |
           cp /tmp/ryan/main.dart lib/main.dart
           cp /tmp/ryan/google-services.json android/app/google-services.json
+          # The repository keeps legacy Dart sources under Lib/; mirror new shared modules into Flutter's lib/ directory.
+          if [ -d Lib/config ]; then
+            mkdir -p lib/config
+            cp -R Lib/config/. lib/config/
+          fi
 
       - name: Configure Android GPS and foreground location service
         run: |
