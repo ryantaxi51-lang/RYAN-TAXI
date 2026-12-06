@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - main
+      - split/ryan-drive-first
   workflow_dispatch:
 
 concurrency:
@@ -332,23 +333,52 @@ jobs:
               -dname "CN=Android Debug,O=RYAN TAXI,C=SO"
           fi
 
-      - name: Verify Android application ID
+      - name: Configure app identity for the selected RYAN app
+        env:
+          RYAN_APP_MODE: ${{ github.ref == 'refs/heads/split/ryan-drive-first' && 'driver' || 'combined' }}
         run: |
-          grep -R 'applicationId' android/app/build.gradle* || true
-          grep -R 'namespace' android/app/build.gradle* || true
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          mode = os.environ.get('RYAN_APP_MODE', 'combined')
+          package = 'com.ryantaxi.ryan_drive' if mode == 'driver' else 'com.ryantaxi.ryan_taxi'
+          label = 'RYAN DRIVE' if mode == 'driver' else 'RYAN TAXI'
+          gradle = Path('android/app/build.gradle.kts')
+          if not gradle.exists():
+              gradle = Path('android/app/build.gradle')
+          content = gradle.read_text()
+          content, count = re.subn(r'applicationId\s*=\s*["\'][^"\']+["\']', f'applicationId = "{package}"', content, count=1)
+          if count == 0:
+              content, count = re.subn(r'applicationId\s+["\'][^"\']+["\']', f'applicationId "{package}"', content, count=1)
+          if count == 0:
+              raise SystemExit('Could not set Android applicationId')
+          gradle.write_text(content)
+
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          content = manifest.read_text()
+          content, count = re.subn(r'android:label="[^"]*"', f'android:label="{label}"', content, count=1)
+          if count == 0:
+              raise SystemExit('Could not set Android launcher label')
+          manifest.write_text(content)
+          print(f'Configured {label}: {package}')
+          PY
 
       - name: Build update-compatible debug APK
         env:
           BUILD_NUMBER: ${{ github.run_number }}
           MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
+          RYAN_APP_MODE: ${{ github.ref == 'refs/heads/split/ryan-drive-first' && 'driver' || 'combined' }}
         run: |
           flutter build apk --debug \
             --dart-define=MAPBOX_ACCESS_TOKEN="$MAPBOX_ACCESS_TOKEN" \
+            --dart-define=RYAN_APP_MODE="$RYAN_APP_MODE" \
             --build-name="1.0.${BUILD_NUMBER}" \
             --build-number="${BUILD_NUMBER}"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: RYAN-TAXI-DEBUG-APK
+          name: ${{ github.ref == 'refs/heads/split/ryan-drive-first' && 'RYAN-DRIVE-DEBUG-APK' || 'RYAN-TAXI-DEBUG-APK' }}
           path: build/app/outputs/flutter-apk/app-debug.apk
