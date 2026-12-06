@@ -923,7 +923,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
           .where('passengerUid', isEqualTo: passenger.uid)
           .get();
       final hasActiveTrip = existingTrips.docs.any((doc) =>
-          ['requested', 'accepted', 'ongoing'].contains(doc.data()['status']));
+          ['requested', 'accepted', 'arrived', 'ongoing'].contains(doc.data()['status']));
       if (hasActiveTrip) {
         throw Exception('Waxaad hore u leedahay dalab ama safar socda.');
       }
@@ -1244,7 +1244,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                 });
                 final activeDoc = tripDocs.cast<QueryDocumentSnapshot<Map<String, dynamic>>?>().firstWhere(
                   (doc) => doc != null &&
-                      ['requested', 'accepted', 'ongoing'].contains(doc.data()['status']),
+                      ['requested', 'accepted', 'arrived', 'ongoing'].contains(doc.data()['status']),
                   orElse: () => null,
                 );
                 final activeStatus = activeDoc?.data()['status']?.toString();
@@ -1538,7 +1538,8 @@ class _TripHistoryPanelState extends State<TripHistoryPanel> {
   String _statusLabel(String status) {
     switch (status) {
       case 'requested': return 'Dalab la diray';
-      case 'accepted': return 'Darawal aqbalay';
+      case 'accepted': return 'Darawal jidka ayuu ku jiraa';
+      case 'arrived': return 'Darawalku goobta ayuu joogaa';
       case 'ongoing': return 'Safarku socdaa';
       case 'completed': return 'Safar dhammaaday';
       case 'cancelled': return 'Safar la joojiyey';
@@ -1550,6 +1551,7 @@ class _TripHistoryPanelState extends State<TripHistoryPanel> {
     switch (status) {
       case 'completed': return green;
       case 'ongoing':
+      case 'arrived':
       case 'accepted': return Colors.lightBlueAccent;
       case 'cancelled': return Colors.orangeAccent;
       default: return Colors.white70;
@@ -2083,7 +2085,7 @@ class _PassengerTripStatusState extends State<PassengerTripStatus> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(label, textAlign: TextAlign.center),
-                if ((status == 'accepted' || status == 'ongoing') &&
+                if ((status == 'accepted' || status == 'arrived' || status == 'ongoing') &&
                     hasPickup) ...[
                   const SizedBox(height: 10),
                   SizedBox(
@@ -2302,7 +2304,7 @@ class _PassengerTripStatusState extends State<PassengerTripStatus> {
                     ),
                   ),
                 ],
-                if (status == 'accepted' || status == 'ongoing') ...[
+                if (status == 'accepted' || status == 'arrived' || status == 'ongoing') ...[
                   const SizedBox(height: 8),
                   ElevatedButton.icon(
                     onPressed: () => sendPassengerSos(
@@ -2321,6 +2323,14 @@ class _PassengerTripStatusState extends State<PassengerTripStatus> {
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                   ),
+                ],
+                if (status == 'arrived') ...[
+                  const Divider(),
+                  const Text('DARAWALKU WUU SOO GAADHAY GOOBTAADA',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: green, fontWeight: FontWeight.w900)),
+                  const Text('Fadlan la xiriir darawalka oo u diyaar garow safarka.',
+                    textAlign: TextAlign.center),
                 ],
                 if (status == 'ongoing') ...[
                   const Divider(),
@@ -3635,20 +3645,63 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
     }
   }
 
+  Future<void> markArrived(String tripId) async {
+    if (actionLoading) return;
+    setState(() => actionLoading = true);
+    try {
+      final position = await currentPosition();
+      if (position.accuracy > 50) {
+        throw Exception('GPS-ku sax ma aha. Sug GPS sax ah ka hor xaqiijinta imaanshaha.');
+      }
+      final ref = db.collection('trips').doc(tripId);
+      await db.runTransaction((transaction) async {
+        final snap = await transaction.get(ref);
+        final data = snap.data();
+        if (!snap.exists || data == null ||
+            data['driverId'] != widget.driverId || data['status'] != 'accepted') {
+          throw Exception('Safarkan hadda lama xaqiijin karo.');
+        }
+        transaction.update(ref, {
+          'status': 'arrived',
+          'arrivedAt': FieldValue.serverTimestamp(),
+          'arrivedLatitude': position.latitude,
+          'arrivedLongitude': position.longitude,
+          'lastLatitude': position.latitude,
+          'lastLongitude': position.longitude,
+          'distanceUpdatedAt': FieldValue.serverTimestamp(),
+        });
+      });
+      showMessage('Waxaad xaqiijisay inaad goobta rakaabka timid. Rakaabkana waa la ogeysiiyey.');
+    } catch (e) {
+      showMessage('Imaanshaha lama xaqiijin: $e');
+    } finally {
+      if (mounted) setState(() => actionLoading = false);
+    }
+  }
+
   Future<void> startTrip(String tripId) async {
     if (actionLoading) return;
     setState(() => actionLoading = true);
     try {
       final position = await currentPosition();
-      await db.collection('trips').doc(tripId).update({
-        'status': 'ongoing',
-        'startedAt': FieldValue.serverTimestamp(),
-        'startLatitude': position.latitude,
-        'startLongitude': position.longitude,
-        'lastLatitude': position.latitude,
-        'lastLongitude': position.longitude,
-        'distanceMeters': 0.0,
-        'distanceUpdatedAt': FieldValue.serverTimestamp(),
+      final ref = db.collection('trips').doc(tripId);
+      await db.runTransaction((transaction) async {
+        final snap = await transaction.get(ref);
+        final data = snap.data();
+        if (!snap.exists || data == null ||
+            data['driverId'] != widget.driverId || data['status'] != 'arrived') {
+          throw Exception('Marka hore xaqiiji inaad goobta rakaabka timid.');
+        }
+        transaction.update(ref, {
+          'status': 'ongoing',
+          'startedAt': FieldValue.serverTimestamp(),
+          'startLatitude': position.latitude,
+          'startLongitude': position.longitude,
+          'lastLatitude': position.latitude,
+          'lastLongitude': position.longitude,
+          'distanceMeters': 0.0,
+          'distanceUpdatedAt': FieldValue.serverTimestamp(),
+        });
       });
       lastPosition = position;
       beginTripTracking(tripId);
@@ -3680,7 +3733,7 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
         final data = snap.data();
         if (!snap.exists || data == null ||
             data['driverId'] != widget.driverId ||
-            data['status'] != 'accepted') return;
+            !['accepted', 'arrived'].contains(data['status'])) return;
         await ref.update({
           'lastLatitude': position.latitude,
           'lastLongitude': position.longitude,
@@ -3918,7 +3971,7 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
           d.data()['status'] == 'ongoing').toList();
         final activeTrip = ongoingTrips.isEmpty ? null : ongoingTrips.first;
         final acceptedTrips = docs.where((d) =>
-          d.data()['status'] == 'accepted').toList();
+          ['accepted', 'arrived'].contains(d.data()['status'])).toList();
         if (activeTrip != null) {
           beginTripTracking(activeTrip.id);
         } else if (acceptedTrips.isNotEmpty) {
@@ -3948,8 +4001,8 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text('SAFAR LA AQBALAY',
-                          style: TextStyle(fontWeight: FontWeight.bold, color: green)),
+                      Text(doc.data()['status'] == 'arrived' ? 'DARAWALKU WUU YIMID' : 'SAFAR LA AQBALAY',
+                          style: const TextStyle(fontWeight: FontWeight.bold, color: green)),
                       Text('Magaca rakaabka: ${doc.data()['passengerName'] ?? 'Rakaab'}'),
                       Text('Telefoonka rakaabka: ${doc.data()['passengerPhone'] ?? '—'}'),
                       if ((doc.data()['passengerPhone'] ?? '').toString().isNotEmpty)
@@ -4015,13 +4068,27 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                         const Text('Khariidadda rakaabka iyo goobtaada GPS way is cusboonaysiinayaan inta aad u socoto.'),
                       ],
                       const SizedBox(height: 8),
-                      ElevatedButton(
-                        onPressed: actionLoading ? null : () => startTrip(doc.id),
-                        style: ElevatedButton.styleFrom(backgroundColor: green),
-                        child: actionLoading
-                            ? const CircularProgressIndicator()
-                            : const Text('BILAAB SAFAR'),
-                      ),
+                      if (doc.data()['status'] == 'accepted')
+                        ElevatedButton.icon(
+                          onPressed: actionLoading ? null : () => markArrived(doc.id),
+                          style: ElevatedButton.styleFrom(backgroundColor: green),
+                          icon: const Icon(Icons.location_on),
+                          label: actionLoading
+                              ? const CircularProgressIndicator()
+                              : const Text('WAXAAN JOOGAA GOOBTA RAKAABKA'),
+                        ),
+                      if (doc.data()['status'] == 'arrived') ...[
+                        const Text('Rakaabka u sheeg inaad timid, kadibna safarka bilow.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.white70)),
+                        ElevatedButton(
+                          onPressed: actionLoading ? null : () => startTrip(doc.id),
+                          style: ElevatedButton.styleFrom(backgroundColor: green),
+                          child: actionLoading
+                              ? const CircularProgressIndicator()
+                              : const Text('BILAAB SAFAR'),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -5336,7 +5403,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
           StatCard(title: 'Rakaabka', value: passengers.length.toString(), icon: Icons.people_alt),
           StatCard(title: 'Dhammaan safarrada', value: trips.length.toString(), icon: Icons.route),
           StatCard(title: 'Safarro socda', value: trips.where((t) =>
-            ['requested', 'accepted', 'ongoing'].contains(t.data()['status'])).length.toString(),
+            ['requested', 'accepted', 'arrived', 'ongoing'].contains(t.data()['status'])).length.toString(),
             icon: Icons.local_taxi),
           StatCard(title: 'Safarro dhammaaday', value: trips.where((t) =>
             t.data()['status'] == 'completed').length.toString(), icon: Icons.task_alt),
