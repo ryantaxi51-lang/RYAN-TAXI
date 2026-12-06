@@ -755,7 +755,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Text(
+                Text(
                   AppLanguage.text(en: 'No password, SMS or OTP is required.', so: 'Password, SMS iyo OTP midna looma baahna.', ar: 'لا تحتاج إلى كلمة مرور أو رسالة SMS أو رمز تحقق.'),
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12, color: Colors.white70),
