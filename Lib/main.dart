@@ -613,8 +613,8 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                   style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 10),
-                const Text(
-                  'Geli magacaaga iyo lambarka telefoonka si aad u sii wadato.',
+                Text(
+                  AppLanguage.text(en: 'Enter your name and phone number to continue.', so: 'Geli magacaaga iyo lambarka telefoonka si aad u sii wadato.', ar: 'أدخل اسمك ورقم هاتفك للمتابعة.'),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 28),
@@ -622,8 +622,8 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                   controller: nameController,
                   textCapitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Magacaaga',
+                  decoration: InputDecoration(
+                    labelText: AppLanguage.text(en: 'Your name', so: 'Magacaaga', ar: 'اسمك'),
                     prefixIcon: Icon(Icons.person_outline),
                     border: OutlineInputBorder(),
                   ),
@@ -636,7 +636,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                   onSubmitted: (_) => loading ? null : continueAsPassenger(),
                   decoration: const InputDecoration(
                     prefixText: '+252 ',
-                    labelText: 'Lambarka telefoonka',
+                    labelText: AppLanguage.text(en: 'Phone number', so: 'Lambarka telefoonka', ar: 'رقم الهاتف'),
                     prefixIcon: Icon(Icons.phone),
                     border: OutlineInputBorder(),
                   ),
@@ -650,12 +650,12 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                     style: ElevatedButton.styleFrom(backgroundColor: green),
                     child: loading
                         ? const CircularProgressIndicator()
-                        : const Text('SII WAD'),
+                        : Text(AppLanguage.text(en: 'CONTINUE', so: 'SII WAD', ar: 'متابعة')),
                   ),
                 ),
                 const SizedBox(height: 12),
                 const Text(
-                  'Password, SMS iyo OTP midna looma baahna.',
+                  AppLanguage.text(en: 'No password, SMS or OTP is required.', so: 'Password, SMS iyo OTP midna looma baahna.', ar: 'لا تحتاج إلى كلمة مرور أو رسالة SMS أو رمز تحقق.'),
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12, color: Colors.white70),
                 ),
@@ -666,12 +666,12 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                     children: [
                       TextButton(
                         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DriverLoginScreen())),
-                        child: const Text('Darawal - Gal'),
+                        child: const Text(AppLanguage.text(en: 'Driver login', so: 'Darawal - Gal', ar: 'دخول السائق')),
                       ),
                       const Text('|'),
                       TextButton(
                         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminLoginScreen())),
-                        child: const Text('Maamule'),
+                        child: const Text(AppLanguage.text(en: 'Admin', so: 'Maamule', ar: 'المسؤول')),
                       ),
                     ],
                   ),
@@ -2444,7 +2444,7 @@ class RyanDriveEntryScreen extends StatelessWidget {
                 const SizedBox(height: 18),
                 const Text('RYAN DRIVE', style: TextStyle(fontSize: 29, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
                 const SizedBox(height: 8),
-                const Text('Darawalka iyo maamulka RYAN TAXI', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
+                const Text(AppLanguage.text(en: 'RYAN TAXI drivers and administration', so: 'Darawalka iyo maamulka RYAN TAXI', ar: 'سائقو وإدارة RYAN TAXI'), textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
                 const SizedBox(height: 34),
                 SizedBox(
                   width: double.infinity,
@@ -2452,7 +2452,7 @@ class RyanDriveEntryScreen extends StatelessWidget {
                   child: ElevatedButton.icon(
                     onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DriverLoginScreen())),
                     icon: const Icon(Icons.directions_car_filled_rounded),
-                    label: const Text('DARAWAL - GAL'),
+                    label: Text(AppLanguage.text(en: 'DRIVER LOGIN', so: 'DARAWAL - GAL', ar: 'دخول السائق')),
                     style: ElevatedButton.styleFrom(backgroundColor: green, foregroundColor: Colors.white),
                   ),
                 ),
@@ -2460,7 +2460,7 @@ class RyanDriveEntryScreen extends StatelessWidget {
                 TextButton.icon(
                   onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminLoginScreen())),
                   icon: const Icon(Icons.admin_panel_settings_outlined),
-                  label: const Text('MAAMULE - GAL'),
+                  label: Text(AppLanguage.text(en: 'ADMIN LOGIN', so: 'MAAMULE - GAL', ar: 'دخول المسؤول')),
                 ),
               ],
             ),
