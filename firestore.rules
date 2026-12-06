@@ -255,7 +255,9 @@ service cloud.firestore {
               && request.resource.data.waitingRatePerMinute is number
               && request.resource.data.waitingRatePerMinute == resource.data.waitingRatePerMinute
               && request.resource.data.waitingFareSLSH is number
-              && request.resource.data.waitingFareSLSH == request.resource.data.waitingMinutes * request.resource.data.waitingRatePerMinute
+              // Client rounds the displayed fare to 2 decimals; allow only that rounding difference.
+              && request.resource.data.waitingFareSLSH >= request.resource.data.waitingMinutes * request.resource.data.waitingRatePerMinute - 0.01
+              && request.resource.data.waitingFareSLSH <= request.resource.data.waitingMinutes * request.resource.data.waitingRatePerMinute + 0.01
             )
             ||
             (
