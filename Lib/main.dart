@@ -2579,6 +2579,7 @@ class DriverSelfRegistrationScreen extends StatefulWidget {
 }
 
 class _DriverSelfRegistrationScreenState extends State<DriverSelfRegistrationScreen> {
+  final _formKey = GlobalKey<FormState>();
   final first = TextEditingController(), second = TextEditingController(), third = TextEditingController();
   final phone = TextEditingController(), password = TextEditingController();
   final vehicle = TextEditingController(), color = TextEditingController(), plate = TextEditingController();
@@ -2634,7 +2635,7 @@ class _DriverSelfRegistrationScreenState extends State<DriverSelfRegistrationScr
           icon: Icon(hidePassword ? Icons.visibility : Icons.visibility_off)) : null),
     ));
 
-  Widget upload(String title, XFile? file, String key) => Card(
+  Widget imageUpload(String title, XFile? file, String key) => Card(
     color: card,
     child: ListTile(
       onTap: loading ? null : () => pick(key),
@@ -2667,7 +2668,7 @@ class _DriverSelfRegistrationScreenState extends State<DriverSelfRegistrationScr
     return true;
   }
 
-  Future<String> upload(FirebaseStorage storage, String uid, String name, XFile image) async {
+  Future<String> uploadDocumentImage(FirebaseStorage storage, String uid, String name, XFile image) async {
     final ext = image.name.split('.').last.toLowerCase();
     const types = {'jpg':'image/jpeg','jpeg':'image/jpeg','png':'image/png','webp':'image/webp'};
     final type = types[ext];
@@ -2697,10 +2698,10 @@ class _DriverSelfRegistrationScreenState extends State<DriverSelfRegistrationScr
       final user = credential.user;
       if (user == null) throw Exception('Akoonka lama abuuri karin.');
       final storage = FirebaseStorage.instanceFor(app: app);
-      final profileUrl = await upload(storage, user.uid, 'profile', profilePhoto!);
-      final bookUrl = await upload(storage, user.uid, 'vehicle_book', bookPhoto!);
-      final licenceUrl = await upload(storage, user.uid, 'licence', licencePhoto!);
-      final identityUrl = await upload(storage, user.uid, 'identity_card', identityPhoto!);
+      final profileUrl = await uploadDocumentImage(storage, user.uid, 'profile', profilePhoto!);
+      final bookUrl = await uploadDocumentImage(storage, user.uid, 'vehicle_book', bookPhoto!);
+      final licenceUrl = await uploadDocumentImage(storage, user.uid, 'licence', licencePhoto!);
+      final identityUrl = await uploadDocumentImage(storage, user.uid, 'identity_card', identityPhoto!);
       final city = defaultServiceAreas.firstWhere((c) => c['id'] == cityId);
       final fullName = [first.text.trim(), second.text.trim(), third.text.trim()].join(' ');
       final firestore = FirebaseFirestore.instanceFor(app: app);
@@ -2754,7 +2755,7 @@ class _DriverSelfRegistrationScreenState extends State<DriverSelfRegistrationScr
         if (step == 0) ...[
           const Text('PROFILE 1', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
           const SizedBox(height: 12),
-          upload('Sawirka darawalka (waa qasab)', profilePhoto, 'darawalka'),
+          imageUpload('Sawirka darawalka (waa qasab)', profilePhoto, 'darawalka'),
           field('Magaca koowaad', first), field('Magaca labaad', second), field('Magaca saddexaad', third),
           field('Password', password, secret: true),
           DropdownButtonFormField<String>(value: cityId,
@@ -2785,13 +2786,13 @@ class _DriverSelfRegistrationScreenState extends State<DriverSelfRegistrationScr
           const Text('Dukumenti kasta geli ID number iyo sawir cad.'),
           const SizedBox(height: 14),
           const Text('1. BUUGGA GAADHIGA', style: TextStyle(fontWeight: FontWeight.bold)),
-          field('ID number — Buugga gaariga', bookId), upload('Sawirka buugga gaariga', bookPhoto, 'buugga gaariga'),
+          field('ID number — Buugga gaariga', bookId), imageUpload('Sawirka buugga gaariga', bookPhoto, 'buugga gaariga'),
           const Divider(height: 28),
           const Text('2. LICENCE', style: TextStyle(fontWeight: FontWeight.bold)),
-          field('ID number — Licence', licenceId), upload('Upload licence document', licencePhoto, 'licence-ka'),
+          field('ID number — Licence', licenceId), imageUpload('Upload licence document', licencePhoto, 'licence-ka'),
           const Divider(height: 28),
           const Text('3. KAADHKA AQOONSIGA', style: TextStyle(fontWeight: FontWeight.bold)),
-          field('ID number — Kaadhka aqoonsiga', identityId), upload('Sawirka kaadhka aqoonsiga', identityPhoto, 'kaadhka aqoonsiga'),
+          field('ID number — Kaadhka aqoonsiga', identityId), imageUpload('Sawirka kaadhka aqoonsiga', identityPhoto, 'kaadhka aqoonsiga'),
         ],
         const SizedBox(height: 20),
         Row(children: [
