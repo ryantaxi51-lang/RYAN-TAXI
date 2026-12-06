@@ -21,6 +21,14 @@ class AppLanguage {
     locale.value = language;
   }
 
+  static String text({required String en, required String so, required String ar}) {
+    switch (locale.value) {
+      case 'en': return en;
+      case 'ar': return ar;
+      default: return so;
+    }
+  }
+
   static bool get isArabic => locale.value == 'ar';
 }
 
