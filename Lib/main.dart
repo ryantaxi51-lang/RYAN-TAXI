@@ -113,6 +113,11 @@ const adminUsername = 'ryanadmin';
 
 const double farePerKm = 7000;
 
+// Build-time app separation. The legacy combined build remains the default until both flavors are verified.
+const String ryanAppMode = String.fromEnvironment('RYAN_APP_MODE', defaultValue: 'combined');
+bool get isRyanDriveBuild => ryanAppMode == 'driver';
+Widget initialEntryScreen() => isRyanDriveBuild ? const RyanDriveEntryScreen() : const PhoneLoginScreen();
+
 // Injected by GitHub Actions at APK build time; public Mapbox token is client-side.
 const String mapboxAccessToken = String.fromEnvironment('MAPBOX_ACCESS_TOKEN');
 
@@ -308,7 +313,7 @@ class RyanTaxiApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'RYAN TAXI',
+      title: isRyanDriveBuild ? 'RYAN DRIVE' : 'RYAN TAXI',
       theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: dark,
@@ -342,12 +347,32 @@ class _SplashScreenState extends State<SplashScreen> {
 
   Future<void> _openSavedSession() async {
     if (!mounted) return;
-    Widget destination = const PhoneLoginScreen();
+    Widget destination = initialEntryScreen();
     final user = auth.currentUser;
 
     if (user != null) {
       if (user.uid == adminUid) {
-        destination = const AdminDashboard();
+        destination = isRyanDriveBuild ? const AdminDashboard() : initialEntryScreen();
+        if (!isRyanDriveBuild) await auth.signOut();
+      } else if (isRyanDriveBuild) {
+        try {
+          final driver = await db.collection('drivers').doc(user.uid).get()
+              .timeout(const Duration(seconds: 10));
+          if (driver.exists) {
+            final status = driver.data()?['status']?.toString() ?? 'pending';
+            destination = status == 'approved'
+                ? DriverHomeScreen(driverId: user.uid)
+                : DriverPendingScreen(driverId: user.uid);
+          } else {
+            await auth.signOut();
+            destination = const RyanDriveEntryScreen();
+          }
+        } catch (_) {
+          destination = const RyanDriveEntryScreen();
+        }
+      } else if (ryanAppMode == 'passenger') {
+        final passenger = await db.collection('passengers').doc(user.uid).get();
+        destination = passenger.exists ? const CustomerDashboard() : initialEntryScreen();
       } else {
         try {
           final driver = await db.collection('drivers').doc(user.uid).get()
@@ -361,8 +386,6 @@ class _SplashScreenState extends State<SplashScreen> {
             destination = const CustomerDashboard();
           }
         } catch (_) {
-          // Keep an authenticated session usable if the profile lookup is
-          // temporarily unavailable; the normal customer screen is fallback.
           destination = const CustomerDashboard();
         }
       }
@@ -614,26 +637,21 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                   style: TextStyle(fontSize: 12, color: Colors.white70),
                 ),
                 const SizedBox(height: 24),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const DriverLoginScreen()),
+                if (ryanAppMode == 'combined')
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      TextButton(
+                        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DriverLoginScreen())),
+                        child: const Text('Darawal - Gal'),
                       ),
-                      child: const Text('Darawal - Gal'),
-                    ),
-                    const Text('|'),
-                    TextButton(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const AdminLoginScreen()),
+                      const Text('|'),
+                      TextButton(
+                        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminLoginScreen())),
+                        child: const Text('Maamule'),
                       ),
-                      child: const Text('Maamule'),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
               ],
             ),
           ),
@@ -2374,6 +2392,52 @@ class _PassengerTripStatusState extends State<PassengerTripStatus> {
       },
     );
   }
+}
+
+// RYAN DRIVE entry point: driver and authorized administrator access only.
+class RyanDriveEntryScreen extends StatelessWidget {
+  const RyanDriveEntryScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(28),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.directions_car_filled_rounded, color: green, size: 86),
+                const SizedBox(height: 18),
+                const Text('RYAN DRIVE', style: TextStyle(fontSize: 29, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+                const SizedBox(height: 8),
+                const Text('Darawalka iyo maamulka RYAN TAXI', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
+                const SizedBox(height: 34),
+                SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: ElevatedButton.icon(
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DriverLoginScreen())),
+                    icon: const Icon(Icons.steering),
+                    label: const Text('DARAWAL - GAL'),
+                    style: ElevatedButton.styleFrom(backgroundColor: green, foregroundColor: Colors.white),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextButton.icon(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminLoginScreen())),
+                  icon: const Icon(Icons.admin_panel_settings_outlined),
+                  label: const Text('MAAMULE - GAL'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 // DRIVER LOGIN - accounts are created by the admin
@@ -5411,7 +5475,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
     await auth.signOut();
     if (!context.mounted) return;
     Navigator.pushAndRemoveUntil(context,
-      MaterialPageRoute(builder: (_) => const PhoneLoginScreen()), (_) => false);
+      MaterialPageRoute(builder: (_) => initialEntryScreen()), (_) => false);
   }
 
   void choose(int index, {bool close = false}) {
