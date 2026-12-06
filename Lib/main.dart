@@ -2651,6 +2651,7 @@ class _DriverSelfRegistrationScreenState extends State<DriverSelfRegistrationScr
   );
 
   bool validateStep() {
+    if (!_formKey.currentState!.validate()) return false;
     if (step == 0) {
       if (profilePhoto == null) { message('Sawirka darawalka waa qasab.'); return false; }
       final digits = normalizeDriverPhone(phone.text).replaceAll(RegExp(r'[^0-9]'), '');
@@ -2744,6 +2745,7 @@ class _DriverSelfRegistrationScreenState extends State<DriverSelfRegistrationScr
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('RYAN DRIVE — SIGN UP')),
     body: SafeArea(child: Form(
+      key: _formKey,
       child: ListView(padding: const EdgeInsets.all(18), children: [
         Row(children: List.generate(3, (i) => Expanded(child: Container(
           height: 5, margin: const EdgeInsets.symmetric(horizontal: 3),
