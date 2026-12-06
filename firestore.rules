@@ -412,7 +412,7 @@ service cloud.firestore {
   }
 })
         && request.resource.data.authEmail is string
-        && request.resource.data.gender in ['Lab', 'Dheddig']
+        && request.resource.data.gender in ['Lab', 'Dhedig']
         && request.resource.data.profilePhotoUrl is string
         && request.resource.data.profilePhotoUrl.size() > 0
         && request.resource.data.vehicle is string
