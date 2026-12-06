@@ -735,7 +735,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                   keyboardType: TextInputType.phone,
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => loading ? null : continueAsPassenger(),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     prefixText: '+252 ',
                     labelText: AppLanguage.text(en: 'Phone number', so: 'Lambarka telefoonka', ar: 'رقم الهاتف'),
                     prefixIcon: Icon(Icons.phone),
@@ -767,12 +767,12 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                     children: [
                       TextButton(
                         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DriverLoginScreen())),
-                        child: const Text(AppLanguage.text(en: 'Driver login', so: 'Darawal - Gal', ar: 'دخول السائق')),
+                        child: Text(AppLanguage.text(en: 'Driver login', so: 'Darawal - Gal', ar: 'دخول السائق')),
                       ),
                       const Text('|'),
                       TextButton(
                         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminLoginScreen())),
-                        child: const Text(AppLanguage.text(en: 'Admin', so: 'Maamule', ar: 'المسؤول')),
+                        child: Text(AppLanguage.text(en: 'Admin', so: 'Maamule', ar: 'المسؤول')),
                       ),
                     ],
                   ),
@@ -2544,7 +2544,7 @@ class RyanDriveEntryScreen extends StatelessWidget {
                 const SizedBox(height: 18),
                 const Text('RYAN DRIVE', style: TextStyle(fontSize: 29, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
                 const SizedBox(height: 8),
-                const Text(AppLanguage.text(en: 'RYAN TAXI drivers and administration', so: 'Darawalka iyo maamulka RYAN TAXI', ar: 'سائقو وإدارة RYAN TAXI'), textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
+                Text(AppLanguage.text(en: 'RYAN TAXI drivers and administration', so: 'Darawalka iyo maamulka RYAN TAXI', ar: 'سائقو وإدارة RYAN TAXI'), textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
                 const SizedBox(height: 34),
                 SizedBox(
                   width: double.infinity,
