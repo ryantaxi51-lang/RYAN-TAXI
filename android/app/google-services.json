@@ -1,21 +1,22 @@
 {
   "project_info": {
     "project_number": "144226830143",
+    "firebase_url": "https://ryan-taxi-default-rtdb.europe-west1.firebasedatabase.app",
     "project_id": "ryan-taxi",
     "storage_bucket": "ryan-taxi.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:144226830143:android:b1e6139c7011d1afa8758a",
+        "mobilesdk_app_id": "1:144226830143:android:95e734db9054cd95a8758a",
         "android_client_info": {
-          "package_name": "com.ryantaxi.ryan_taxi"
+          "package_name": "com.ryantaxi.ryan_drive"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyDvfznV2qG3LiW7s2DYesryrfPbNOG9_8k"
+          "current_key": "AIzaSyDvfznV2qG3LiW7s2DYesryrfPbNOG_9_8k"
         }
       ],
       "services": {
