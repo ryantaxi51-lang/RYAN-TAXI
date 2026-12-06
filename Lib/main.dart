@@ -11,7 +11,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_database/firebase_database.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -162,6 +161,107 @@ final rtdb = FirebaseDatabase.instanceFor(
   app: Firebase.app(),
   databaseURL: 'https://ryan-taxi-default-rtdb.europe-west1.firebasedatabase.app',
 );
+
+const String r2DriverDocsEndpoint = 'https://ryan-taxi-driver-docs.cabdihakiimjaamac112.workers.dev';
+
+Future<String> uploadR2DriverDocument(
+  XFile image,
+  String type, {
+  FirebaseAuth? firebaseAuth,
+  String? ownerUid,
+}) async {
+  const allowed = {'profile', 'vehicle_book', 'licence', 'identity_card'};
+  if (!allowed.contains(type)) throw Exception('Nooca dukumentiga lama oggola.');
+  final ext = image.name.split('.').last.toLowerCase();
+  if (!{'jpg', 'jpeg', 'png', 'webp'}.contains(ext)) {
+    throw Exception('Sawirku waa inuu noqdaa JPG, PNG ama WEBP.');
+  }
+  final file = File(image.path);
+  if (await file.length() > 5 * 1024 * 1024) {
+    throw Exception('Sawir kasta waa inuu ka yaraadaa 5 MB.');
+  }
+  final user = (firebaseAuth ?? auth).currentUser;
+  if (user == null) throw Exception('Akoonka Firebase ma jiro.');
+  final token = await user.getIdToken(true);
+  if (token == null || token.isEmpty) throw Exception('Firebase token lama helin.');
+  final request = http.MultipartRequest('POST', Uri.parse(r2DriverDocsEndpoint + '/upload'));
+  request.headers['Authorization'] = 'Bearer ' + token;
+  request.fields['type'] = type;
+  if (ownerUid != null) request.fields['ownerUid'] = ownerUid;
+  request.files.add(await http.MultipartFile.fromPath('file', image.path));
+  final streamed = await request.send().timeout(const Duration(seconds: 90));
+  final response = await http.Response.fromStream(streamed).timeout(const Duration(seconds: 20));
+  if (response.statusCode != 201) {
+    throw Exception('R2 upload wuu fashilmay (' + response.statusCode.toString() + '): ' + response.body);
+  }
+  final data = jsonDecode(response.body);
+  final url = data is Map ? data['url']?.toString() : null;
+  if (url == null || url.isEmpty) throw Exception('R2 URL lama helin.');
+  return url;
+}
+
+class AuthenticatedDriverImage extends StatefulWidget {
+  const AuthenticatedDriverImage({
+    super.key,
+    required this.url,
+    this.width,
+    this.height,
+    this.fit = BoxFit.contain,
+  });
+  final String url;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
+
+  @override
+  State<AuthenticatedDriverImage> createState() => _AuthenticatedDriverImageState();
+}
+
+class _AuthenticatedDriverImageState extends State<AuthenticatedDriverImage> {
+  Future<String?>? _token;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadToken();
+  }
+
+  @override
+  void didUpdateWidget(covariant AuthenticatedDriverImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url) _loadToken();
+  }
+
+  void _loadToken() {
+    _token = FirebaseAuth.instance.currentUser?.getIdToken();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.url.startsWith(r2DriverDocsEndpoint)) {
+      return Image.network(widget.url, width: widget.width, height: widget.height,
+        fit: widget.fit, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image));
+    }
+    return FutureBuilder<String?>(
+      future: _token,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return SizedBox(width: widget.width, height: widget.height,
+            child: const Center(child: CircularProgressIndicator()));
+        }
+        final token = snapshot.data;
+        if (token == null || token.isEmpty) {
+          return SizedBox(width: widget.width, height: widget.height,
+            child: const Center(child: Icon(Icons.lock_outline)));
+        }
+        return Image.network(widget.url,
+          headers: {'Authorization': 'Bearer ' + token},
+          width: widget.width, height: widget.height, fit: widget.fit,
+          errorBuilder: (_, __, ___) => const Icon(Icons.broken_image));
+      },
+    );
+  }
+}
 
 // Android foreground location task. It remains active when the driver locks
 // the phone, while the persistent notification makes tracking visible.
@@ -2198,11 +2298,10 @@ class _PassengerTripStatusState extends State<PassengerTripStatus> {
                               CircleAvatar(
                                 radius: 34,
                                 backgroundColor: const Color(0xFFE8ECEF),
-                                backgroundImage: (trip['driverPhotoUrl']?.toString().isNotEmpty == true)
-                                    ? NetworkImage(trip['driverPhotoUrl'].toString())
-                                    : null,
                                 child: (trip['driverPhotoUrl']?.toString().isNotEmpty == true)
-                                    ? null
+                                    ? ClipOval(child: AuthenticatedDriverImage(
+                                        url: trip['driverPhotoUrl'].toString(), width: 68, height: 68, fit: BoxFit.cover,
+                                      ))
                                     : const Icon(Icons.person, color: Color(0xFF607D8B), size: 36),
                               ),
                               const SizedBox(width: 12),
@@ -2668,16 +2767,8 @@ class _DriverSelfRegistrationScreenState extends State<DriverSelfRegistrationScr
     return true;
   }
 
-  Future<String> uploadDocumentImage(FirebaseStorage storage, String uid, String name, XFile image) async {
-    final ext = image.name.split('.').last.toLowerCase();
-    const types = {'jpg':'image/jpeg','jpeg':'image/jpeg','png':'image/png','webp':'image/webp'};
-    final type = types[ext];
-    if (type == null) throw Exception('Sawirku waa inuu noqdaa JPG, PNG ama WEBP.');
-    final file = File(image.path);
-    if (await file.length() > 5 * 1024 * 1024) throw Exception('Sawir kasta waa inuu ka yaraadaa 5 MB.');
-    final ref = storage.ref('driver_profiles/$uid/$name.$ext');
-    final task = await ref.putFile(file, SettableMetadata(contentType: type)).timeout(const Duration(seconds: 60));
-    return task.ref.getDownloadURL();
+  Future<String> uploadDocumentImage(FirebaseAuth signupAuth, String uid, String name, XFile image) {
+    return uploadR2DriverDocument(image, name, firebaseAuth: signupAuth, ownerUid: uid);
   }
 
   Future<void> submit() async {
@@ -2697,11 +2788,10 @@ class _DriverSelfRegistrationScreenState extends State<DriverSelfRegistrationScr
         .timeout(const Duration(seconds: 30));
       final user = credential.user;
       if (user == null) throw Exception('Akoonka lama abuuri karin.');
-      final storage = FirebaseStorage.instanceFor(app: app);
-      final profileUrl = await uploadDocumentImage(storage, user.uid, 'profile', profilePhoto!);
-      final bookUrl = await uploadDocumentImage(storage, user.uid, 'vehicle_book', bookPhoto!);
-      final licenceUrl = await uploadDocumentImage(storage, user.uid, 'licence', licencePhoto!);
-      final identityUrl = await uploadDocumentImage(storage, user.uid, 'identity_card', identityPhoto!);
+      final profileUrl = await uploadDocumentImage(signupAuth, user.uid, 'profile', profilePhoto!);
+      final bookUrl = await uploadDocumentImage(signupAuth, user.uid, 'vehicle_book', bookPhoto!);
+      final licenceUrl = await uploadDocumentImage(signupAuth, user.uid, 'licence', licencePhoto!);
+      final identityUrl = await uploadDocumentImage(signupAuth, user.uid, 'identity_card', identityPhoto!);
       final city = defaultServiceAreas.firstWhere((c) => c['id'] == cityId);
       final fullName = [first.text.trim(), second.text.trim(), third.text.trim()].join(' ');
       final firestore = FirebaseFirestore.instanceFor(app: app);
@@ -5189,28 +5279,9 @@ class _AddDriverFormState extends State<AddDriverForm> {
         throw Exception('Akoonka darawalka lama abuuri karin.');
       }
 
-      final photoFile = File(selectedDriverPhoto!.path);
-      final photoExtension = selectedDriverPhoto!.name.split('.').last.toLowerCase();
-      const allowedPhotoTypes = <String, String>{
-        'jpg': 'image/jpeg',
-        'jpeg': 'image/jpeg',
-        'png': 'image/png',
-        'webp': 'image/webp',
-      };
-      final photoContentType = allowedPhotoTypes[photoExtension];
-      if (photoContentType == null) {
-        throw Exception('Sawirka waa inuu noqdaa JPG, PNG ama WEBP.');
-      }
-      if (await photoFile.length() > 5 * 1024 * 1024) {
-        throw Exception('Sawirka darawalku waa inuu ka yaraadaa 5 MB.');
-      }
-      final photoRef = FirebaseStorage.instance
-          .ref('driver_profiles/${createdUser.uid}/profile.$photoExtension');
-      final photoTask = await photoRef.putFile(
-        photoFile,
-        SettableMetadata(contentType: photoContentType),
-      ).timeout(const Duration(seconds: 60));
-      final profilePhotoUrl = await photoTask.ref.getDownloadURL();
+      final profilePhotoUrl = await uploadR2DriverDocument(
+        selectedDriverPhoto!, 'profile', ownerUid: createdUser.uid,
+      );
 
       await db.collection('drivers').doc(createdUser.uid).set({
         'uid': createdUser.uid,
@@ -6270,18 +6341,8 @@ class DriverAdminCard extends StatelessWidget {
           else
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: Image.network(
-                url,
-                height: 190,
-                width: double.infinity,
-                fit: BoxFit.contain,
-                loadingBuilder: (context, child, progress) => progress == null
-                    ? child
-                    : const SizedBox(height: 190, child: Center(child: CircularProgressIndicator())),
-                errorBuilder: (_, __, ___) => const SizedBox(
-                  height: 90,
-                  child: Center(child: Text('Sawirka lama soo bandhigi karin. Hubi Storage Rules iyo URL-ka.')),
-                ),
+              child: AuthenticatedDriverImage(
+                url: url, height: 190, width: double.infinity, fit: BoxFit.contain,
               ),
             ),
         ]),
@@ -6314,8 +6375,9 @@ class DriverAdminCard extends StatelessWidget {
               if (profileUrl.isNotEmpty)
                 ClipRRect(
                   borderRadius: BorderRadius.circular(10),
-                  child: Image.network(profileUrl, height: 210, fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) => const Text('Sawirka darawalka lama soo bandhigi karin.')),
+                  child: AuthenticatedDriverImage(
+                    url: profileUrl, height: 210, width: double.infinity, fit: BoxFit.contain,
+                  ),
                 )
               else
                 const Text('Sawirka darawalka lama hayo.'),
@@ -6406,10 +6468,9 @@ class DriverAdminCard extends StatelessWidget {
             ),
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               if ((data['profilePhotoUrl']?.toString() ?? '').isNotEmpty)
-                CircleAvatar(
-                  radius: 27,
-                  backgroundImage: NetworkImage(data['profilePhotoUrl'].toString()),
-                )
+                ClipOval(child: AuthenticatedDriverImage(
+                  url: data['profilePhotoUrl'].toString(), width: 54, height: 54, fit: BoxFit.cover,
+                ))
               else
                 const CircleAvatar(radius: 27, child: Icon(Icons.person)),
               const SizedBox(width: 12),
