@@ -20,6 +20,7 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:ryan_taxi/config/app_config.dart';
 
 const String tripNotificationChannelId = 'ryan_trip_requests_v4';
 final FlutterLocalNotificationsPlugin tripNotifications =
@@ -114,8 +115,6 @@ const adminUsername = 'ryanadmin';
 const double farePerKm = 7000;
 
 // Build-time app separation. The legacy combined build remains the default until both flavors are verified.
-const String ryanAppMode = String.fromEnvironment('RYAN_APP_MODE', defaultValue: 'combined');
-bool get isRyanDriveBuild => ryanAppMode == 'driver';
 Widget initialEntryScreen() => isRyanDriveBuild ? const RyanDriveEntryScreen() : const PhoneLoginScreen();
 
 // Injected by GitHub Actions at APK build time; public Mapbox token is client-side.
