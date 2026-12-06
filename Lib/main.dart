@@ -2425,6 +2425,11 @@ class RyanDriveEntryScreen extends StatelessWidget {
                     style: ElevatedButton.styleFrom(backgroundColor: green, foregroundColor: Colors.white),
                   ),
                 ),
+                const SizedBox(height: 10),
+                TextButton(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DriverSelfRegistrationScreen())),
+                  child: const Text('DARAWAL CUSUB? SIGN UP'),
+                ),
                 const SizedBox(height: 14),
                 TextButton.icon(
                   onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminLoginScreen())),
@@ -2549,9 +2554,16 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
                     style: ElevatedButton.styleFrom(backgroundColor: green),
                     child: loading
                         ? const CircularProgressIndicator()
-                        : const Text('GAL DARAWAL'),
+                        : const Text('LOGIN'),
                   ),
                 ),
+                const SizedBox(height: 12),
+                TextButton(
+                  onPressed: loading ? null : () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const DriverSelfRegistrationScreen())),
+                  child: const Text('SIGN UP — IS DIIWAANGELI'),
+                ),
+
               ],
             ),
           ),
@@ -2559,6 +2571,267 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
       );
 }
  
+// DRIVER SELF-REGISTRATION
+class DriverSelfRegistrationScreen extends StatefulWidget {
+  const DriverSelfRegistrationScreen({super.key});
+  @override
+  State<DriverSelfRegistrationScreen> createState() => _DriverSelfRegistrationScreenState();
+}
+
+class _DriverSelfRegistrationScreenState extends State<DriverSelfRegistrationScreen> {
+  final first = TextEditingController(), second = TextEditingController(), third = TextEditingController();
+  final phone = TextEditingController(), password = TextEditingController();
+  final vehicle = TextEditingController(), color = TextEditingController(), plate = TextEditingController();
+  final bookId = TextEditingController(), licenceId = TextEditingController(), identityId = TextEditingController();
+  final picker = ImagePicker();
+  XFile? profilePhoto, bookPhoto, licencePhoto, identityPhoto;
+  String cityId = 'hargeisa', gender = 'Lab', vehicleType = 'taxi';
+  int step = 0;
+  bool loading = false, hidePassword = true;
+
+  void message(String value) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
+  }
+
+  Future<XFile?> chooseImage(String title) async {
+    return showModalBottomSheet<XFile?>(
+      context: context,
+      backgroundColor: card,
+      builder: (sheet) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Padding(padding: const EdgeInsets.all(14), child: Text(title, style: const TextStyle(fontWeight: FontWeight.bold))),
+        ListTile(leading: const Icon(Icons.camera_alt), title: const Text('Camera'), onTap: () async {
+          final f = await picker.pickImage(source: ImageSource.camera, imageQuality: 82, maxWidth: 1400);
+          if (sheet.mounted) Navigator.pop(sheet, f);
+        }),
+        ListTile(leading: const Icon(Icons.photo_library), title: const Text('Gallery'), onTap: () async {
+          final f = await picker.pickImage(source: ImageSource.gallery, imageQuality: 82, maxWidth: 1400);
+          if (sheet.mounted) Navigator.pop(sheet, f);
+        }),
+      ])),
+    );
+  }
+
+  Future<void> pick(String key) async {
+    try {
+      final f = await chooseImage('Dooro sawirka $key');
+      if (f == null || !mounted) return;
+      setState(() {
+        if (key == 'darawalka') profilePhoto = f;
+        if (key == 'buugga gaariga') bookPhoto = f;
+        if (key == 'licence-ka') licencePhoto = f;
+        if (key == 'kaadhka aqoonsiga') identityPhoto = f;
+      });
+    } catch (e) { message('Sawirka lama dooran karin: $e'); }
+  }
+
+  Widget field(String label, TextEditingController c, {TextInputType type = TextInputType.text, bool secret = false}) =>
+    Padding(padding: const EdgeInsets.only(bottom: 12), child: TextFormField(
+      controller: c, keyboardType: type, obscureText: secret && hidePassword,
+      validator: (v) => v == null || v.trim().isEmpty ? 'Fadlan geli $label' : null,
+      decoration: InputDecoration(labelText: label, border: const OutlineInputBorder(),
+        suffixIcon: secret ? IconButton(
+          onPressed: () => setState(() => hidePassword = !hidePassword),
+          icon: Icon(hidePassword ? Icons.visibility : Icons.visibility_off)) : null),
+    ));
+
+  Widget upload(String title, XFile? file, String key) => Card(
+    color: card,
+    child: ListTile(
+      onTap: loading ? null : () => pick(key),
+      leading: SizedBox(width: 62, height: 62, child: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: file == null
+          ? const ColoredBox(color: dark, child: Icon(Icons.add_a_photo))
+          : Image.file(File(file.path), fit: BoxFit.cover))),
+      title: Text(title),
+      subtitle: Text(file == null ? 'Camera / Gallery — sawir geli' : 'Sawir waa la doortay',
+        style: TextStyle(color: file == null ? Colors.orangeAccent : green)),
+      trailing: const Icon(Icons.chevron_right),
+    ),
+  );
+
+  bool validateStep() {
+    if (step == 0) {
+      if (profilePhoto == null) { message('Sawirka darawalka waa qasab.'); return false; }
+      final digits = normalizeDriverPhone(phone.text).replaceAll(RegExp(r'[^0-9]'), '');
+      if (digits.length < 11 || digits.length > 13) { message('Geli lambar telefoon oo sax ah.'); return false; }
+    }
+    if (step == 1 && (vehicle.text.trim().isEmpty || color.text.trim().isEmpty || plate.text.trim().isEmpty)) {
+      message('Buuxi nooca, midabka iyo taarikada gaariga.'); return false;
+    }
+    if (step == 2 && (bookId.text.trim().isEmpty || licenceId.text.trim().isEmpty ||
+      identityId.text.trim().isEmpty || bookPhoto == null || licencePhoto == null || identityPhoto == null)) {
+      message('Saddexda dukumenti mid kasta wuxuu u baahan yahay ID number iyo sawir.'); return false;
+    }
+    return true;
+  }
+
+  Future<String> upload(FirebaseStorage storage, String uid, String name, XFile image) async {
+    final ext = image.name.split('.').last.toLowerCase();
+    const types = {'jpg':'image/jpeg','jpeg':'image/jpeg','png':'image/png','webp':'image/webp'};
+    final type = types[ext];
+    if (type == null) throw Exception('Sawirku waa inuu noqdaa JPG, PNG ama WEBP.');
+    final file = File(image.path);
+    if (await file.length() > 5 * 1024 * 1024) throw Exception('Sawir kasta waa inuu ka yaraadaa 5 MB.');
+    final ref = storage.ref('driver_profiles/$uid/$name.$ext');
+    final task = await ref.putFile(file, SettableMetadata(contentType: type)).timeout(const Duration(seconds: 60));
+    return task.ref.getDownloadURL();
+  }
+
+  Future<void> submit() async {
+    if (!validateStep()) return;
+    setState(() => loading = true);
+    FirebaseApp? app;
+    FirebaseAuth? signupAuth;
+    try {
+      final normalized = normalizeDriverPhone(phone.text);
+      final email = driverAuthEmail(normalized);
+      app = await Firebase.initializeApp(
+        name: 'driverSignup_' + DateTime.now().microsecondsSinceEpoch.toString(),
+        options: Firebase.app().options,
+      ).timeout(const Duration(seconds: 20));
+      signupAuth = FirebaseAuth.instanceFor(app: app);
+      final credential = await signupAuth.createUserWithEmailAndPassword(email: email, password: password.text)
+        .timeout(const Duration(seconds: 30));
+      final user = credential.user;
+      if (user == null) throw Exception('Akoonka lama abuuri karin.');
+      final storage = FirebaseStorage.instanceFor(app: app);
+      final profileUrl = await upload(storage, user.uid, 'profile', profilePhoto!);
+      final bookUrl = await upload(storage, user.uid, 'vehicle_book', bookPhoto!);
+      final licenceUrl = await upload(storage, user.uid, 'licence', licencePhoto!);
+      final identityUrl = await upload(storage, user.uid, 'identity_card', identityPhoto!);
+      final city = defaultServiceAreas.firstWhere((c) => c['id'] == cityId);
+      final fullName = [first.text.trim(), second.text.trim(), third.text.trim()].join(' ');
+      final firestore = FirebaseFirestore.instanceFor(app: app);
+      await firestore.collection('drivers').doc(user.uid).set({
+        'uid': user.uid, 'name': fullName, 'firstName': first.text.trim(),
+        'secondName': second.text.trim(), 'thirdName': third.text.trim(),
+        'phone': normalized, 'authEmail': email, 'gender': gender,
+        'profilePhotoUrl': profileUrl, 'vehicle': vehicle.text.trim(),
+        'vehicleType': vehicleType, 'vehicleColor': color.text.trim(),
+        'cityId': cityId, 'cityName': city['name'], 'plate': plate.text.trim(),
+        'documents': {
+          'vehicleBook': {'idNumber': bookId.text.trim(), 'imageUrl': bookUrl},
+          'licence': {'idNumber': licenceId.text.trim(), 'imageUrl': licenceUrl},
+          'identityCard': {'idNumber': identityId.text.trim(), 'imageUrl': identityUrl},
+        },
+        'status': 'pending', 'online': false,
+        'createdAt': FieldValue.serverTimestamp(), 'registrationSource': 'driver_app',
+      }).timeout(const Duration(seconds: 25));
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(context,
+        MaterialPageRoute(builder: (_) => const DriverPendingSubmissionScreen()), (_) => false);
+    } on FirebaseAuthException catch (e) {
+      message(e.code == 'email-already-in-use'
+        ? 'Lambarkan hore ayuu akoon ugu lahaa. Isku day Login.'
+        : (e.message ?? 'Diiwaangelintu way fashilantay.'));
+    } catch (e) { message('Diiwaangelintu way fashilantay: $e'); }
+    finally {
+      try { await signupAuth?.signOut().timeout(const Duration(seconds: 5)); } catch (_) {}
+      try { await app?.delete().timeout(const Duration(seconds: 5)); } catch (_) {}
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    first.dispose(); second.dispose(); third.dispose(); phone.dispose(); password.dispose();
+    vehicle.dispose(); color.dispose(); plate.dispose(); bookId.dispose(); licenceId.dispose(); identityId.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('RYAN DRIVE — SIGN UP')),
+    body: SafeArea(child: Form(
+      child: ListView(padding: const EdgeInsets.all(18), children: [
+        Row(children: List.generate(3, (i) => Expanded(child: Container(
+          height: 5, margin: const EdgeInsets.symmetric(horizontal: 3),
+          decoration: BoxDecoration(color: i <= step ? green : Colors.white24, borderRadius: BorderRadius.circular(5)))))),
+        const SizedBox(height: 22),
+        if (step == 0) ...[
+          const Text('PROFILE 1', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 12),
+          upload('Sawirka darawalka (waa qasab)', profilePhoto, 'darawalka'),
+          field('Magaca koowaad', first), field('Magaca labaad', second), field('Magaca saddexaad', third),
+          field('Password', password, secret: true),
+          DropdownButtonFormField<String>(value: cityId,
+            decoration: const InputDecoration(labelText: 'Dooro magaaladaada', border: OutlineInputBorder()),
+            items: defaultServiceAreas.map((c) => DropdownMenuItem(value: c['id'].toString(), child: Text(c['name'].toString()))).toList(),
+            onChanged: loading ? null : (v) { if (v != null) setState(() => cityId = v); }),
+          const SizedBox(height: 12),
+          TextFormField(controller: phone, keyboardType: TextInputType.phone,
+            validator: (v) => v == null || v.trim().isEmpty ? 'Geli lambarka telefoonka' : null,
+            decoration: const InputDecoration(labelText: 'Geli number-ka', prefixText: '+252 ', border: OutlineInputBorder())),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(value: gender,
+            decoration: const InputDecoration(labelText: 'Jinsiga', border: OutlineInputBorder()),
+            items: const [DropdownMenuItem(value: 'Lab', child: Text('Lab')), DropdownMenuItem(value: 'Dhedig', child: Text('Dhedig'))],
+            onChanged: loading ? null : (v) { if (v != null) setState(() => gender = v); }),
+        ] else if (step == 1) ...[
+          const Text('XOGTA GAADHIGA', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 14),
+          DropdownButtonFormField<String>(value: vehicleType,
+            decoration: const InputDecoration(labelText: 'Nooca gaariga', border: OutlineInputBorder()),
+            items: const [DropdownMenuItem(value: 'taxi', child: Text('Taxi')), DropdownMenuItem(value: 'bajaj', child: Text('Bajaaj'))],
+            onChanged: loading ? null : (v) { if (v != null) setState(() => vehicleType = v); }),
+          const SizedBox(height: 12),
+          field('Magaca / Model-ka gaariga', vehicle), field('Midabka gaariga', color), field('Taarikada gaariga', plate),
+        ] else ...[
+          const Text('DOCUMENTS', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          const Text('Dukumenti kasta geli ID number iyo sawir cad.'),
+          const SizedBox(height: 14),
+          const Text('1. BUUGGA GAADHIGA', style: TextStyle(fontWeight: FontWeight.bold)),
+          field('ID number — Buugga gaariga', bookId), upload('Sawirka buugga gaariga', bookPhoto, 'buugga gaariga'),
+          const Divider(height: 28),
+          const Text('2. LICENCE', style: TextStyle(fontWeight: FontWeight.bold)),
+          field('ID number — Licence', licenceId), upload('Upload licence document', licencePhoto, 'licence-ka'),
+          const Divider(height: 28),
+          const Text('3. KAADHKA AQOONSIGA', style: TextStyle(fontWeight: FontWeight.bold)),
+          field('ID number — Kaadhka aqoonsiga', identityId), upload('Sawirka kaadhka aqoonsiga', identityPhoto, 'kaadhka aqoonsiga'),
+        ],
+        const SizedBox(height: 20),
+        Row(children: [
+          if (step > 0) Expanded(child: OutlinedButton(
+            onPressed: loading ? null : () => setState(() => step--), child: const Text('DIB U NOQO'))),
+          if (step > 0) const SizedBox(width: 10),
+          Expanded(child: ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: green, foregroundColor: Colors.white),
+            onPressed: loading ? null : () {
+              if (!validateStep()) return;
+              if (step < 2) setState(() => step++); else submit();
+            },
+            child: loading ? const CircularProgressIndicator()
+              : Text(step < 2 ? 'XIGA →' : 'DONE — DIR CODSIGA'))),
+        ]),
+        if (step == 2) const Padding(padding: EdgeInsets.only(top: 12),
+          child: Text('Codsigaaga waxaa hubinaya maamulka. Shaqada ma bilaabi kartid ilaa laguu ansixiyo.',
+            textAlign: TextAlign.center, style: TextStyle(color: Colors.orangeAccent))),
+      ]),
+    )),
+  );
+}
+
+class DriverPendingSubmissionScreen extends StatelessWidget {
+  const DriverPendingSubmissionScreen({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(body: Center(child: Padding(
+    padding: const EdgeInsets.all(26),
+    child: Column(mainAxisSize: MainAxisSize.min, children: [
+      const Icon(Icons.hourglass_top_rounded, color: Colors.orange, size: 76),
+      const SizedBox(height: 18),
+      const Text('CODSIGA WAA LA DIRAY', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 12),
+      const Text('Maamulka RYAN TAXI ayaa hubinaya xogtaada iyo dukumentiyadaada. Marka laguu ansixiyo ayaad Login samayn kartaa.', textAlign: TextAlign.center),
+      const SizedBox(height: 22),
+      ElevatedButton(onPressed: () => Navigator.pushAndRemoveUntil(context,
+        MaterialPageRoute(builder: (_) => const DriverLoginScreen()), (_) => false),
+        child: const Text('KU NOQO LOGIN')),
+    ]),
+  )));
+}
+
 // DRIVER PENDING / APPROVAL STATUS
 class DriverPendingScreen extends StatelessWidget {
   final String driverId;

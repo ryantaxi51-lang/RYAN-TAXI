@@ -4,12 +4,14 @@ service firebase.storage {
     match /driver_profiles/{driverId}/{fileName} {
       // Only signed-in app users can view an approved driver's profile photo.
       allow read: if request.auth != null;
-      // Only the fixed RYAN TAXI administrator may upload or replace driver photos.
+      // Admins manage driver images; a signed-in driver may upload only
+      // their own registration images, with strict size and MIME limits.
       allow write: if request.auth != null
-        && request.auth.uid == 'hXMwa0PlTSZ5Bea29qacQHRBdMc2'
         && request.resource != null
         && request.resource.size < 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+        && request.resource.contentType.matches('image/(jpeg|png|webp)')
+        && (request.auth.uid == 'hXMwa0PlTSZ5Bea29qacQHRBdMc2'
+            || request.auth.uid == driverId);
     }
   }
 }

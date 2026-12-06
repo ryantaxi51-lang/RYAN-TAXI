@@ -20,8 +20,24 @@ service cloud.firestore {
     }
 
     match /drivers/{uid} {
-      // Driver accounts and profiles are created only by the trusted Admin SDK.
-      allow create: if isAdmin();
+      // Drivers may create only their own first profile; it must remain pending.
+      allow create: if isAdmin() || (signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.online == false
+        && request.resource.data.registrationSource == 'driver_app'
+        && request.resource.data.phone is string
+        && request.resource.data.name is string
+        && request.resource.data.profilePhotoUrl is string
+        && request.resource.data.documents is map
+        && request.resource.data.keys().hasOnly([
+          'uid', 'name', 'firstName', 'secondName', 'thirdName', 'phone',
+          'authEmail', 'gender', 'profilePhotoUrl', 'vehicle', 'vehicleType',
+          'vehicleColor', 'cityId', 'cityName', 'plate', 'documents',
+          'status', 'online', 'createdAt', 'registrationSource'
+        ])
+        && request.resource.data.createdAt == request.time);
       allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
       allow update: if isAdmin() || (signedIn() && request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['online'])
