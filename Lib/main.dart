@@ -1176,6 +1176,13 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                   shadows: [Shadow(color: Colors.black, blurRadius: 8)],
                 ))),
                 IconButton(
+                  tooltip: 'Change language',
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => const LanguageSelectionScreen(),
+                  )),
+                  icon: const Icon(Icons.language, color: Colors.white),
+                ),
+                IconButton(
                   onPressed: () => showDialog<void>(
                     context: context,
                     builder: (c) => AlertDialog(
@@ -3104,6 +3111,13 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         backgroundColor: const Color(0xFF101C2B),
         title: const Text('RYAN TAXI • DARAWAL'),
         actions: [
+          IconButton(
+            tooltip: 'Change language',
+            onPressed: () => Navigator.push(context, MaterialPageRoute(
+              builder: (_) => const LanguageSelectionScreen(),
+            )),
+            icon: const Icon(Icons.language),
+          ),
           PopupMenuButton<String>(
             tooltip: 'Exit iyo Logout',
             onSelected: (value) async {
@@ -5733,7 +5747,16 @@ class _AdminDashboardState extends State<AdminDashboard> {
         appBar: desktop ? null : AppBar(
           backgroundColor: const Color(0xFF101C2B), foregroundColor: Colors.white,
           title: const Text('RYAN TAXI  ADMIN', style: TextStyle(fontWeight: FontWeight.w900)),
-          actions: [IconButton(onPressed: () => logout(context), icon: const Icon(Icons.logout))],
+          actions: [
+            IconButton(
+              tooltip: 'Change language',
+              onPressed: () => Navigator.push(context, MaterialPageRoute(
+                builder: (_) => const LanguageSelectionScreen(),
+              )),
+              icon: const Icon(Icons.language),
+            ),
+            IconButton(onPressed: () => logout(context), icon: const Icon(Icons.logout)),
+          ],
         ),
         drawer: desktop ? null : Drawer(backgroundColor: const Color(0xFF101C2B), child: sidebar(drawer: true)),
         body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
