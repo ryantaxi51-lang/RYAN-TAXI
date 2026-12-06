@@ -2640,27 +2640,11 @@ class _PassengerTripStatusState extends State<PassengerTripStatus> {
                 ],
                 if (status == 'ongoing') ...[
                   const Divider(),
-                  Text('Sugitaan: ${trip['waitingStatus'] == 'active' ? 'WAA SOCDAA' : trip['waitingStatus'] == 'requested' ? 'CODSIGAAGA WAA LA DIRAY' : 'MA JIRO'}',
+                  Text('Sugitaan: ${trip['waitingStatus'] == 'active' ? 'DARAWALKU WUU SUGAYAA' : trip['waitingStatus'] == 'stopped' ? 'WAA LA JOOJIYEY' : 'MA JIRO'}',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontWeight: FontWeight.bold, color: green)),
                   if (trip['waitingStatus'] == 'active')
-                    Text('Lacagta sugitaanka ee la ururiyey: ${money((trip['waitingFareSLSH'] as num?) ?? 0)}'),
-                  if (trip['waitingStatus'] != 'active' && trip['waitingStatus'] != 'requested')
-                    ElevatedButton.icon(
-                      onPressed: () async {
-                        try {
-                          await db.collection('trips').doc(docs.first.id).update({
-                            'waitingStatus': 'requested',
-                            'waitingRequestedAt': FieldValue.serverTimestamp(),
-                          });
-                        } catch (e) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Codsiga sugitaanka lama dirin: $e')));
-                        }
-                      },
-                      icon: const Icon(Icons.hourglass_top),
-                      label: const Text('CODSO SUGITAAN'),
-                    ),
+                    Text('Lacagta sugitaanka: ${money((trip['waitingFareSLSH'] as num?) ?? 0)}'),
                 ],
                 if (status == 'completed') ...[
                   const Divider(),
@@ -4564,12 +4548,31 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
     if (actionLoading) return;
     setState(() => actionLoading = true);
     try {
-      await db.collection('trips').doc(tripId).update({
-        'waitingStatus': 'active',
-        'waitStartedAt': FieldValue.serverTimestamp(),
-        'waitingFareSLSH': 0,
+      final ref = db.collection('trips').doc(tripId);
+      await db.runTransaction((transaction) async {
+        final snap = await transaction.get(ref);
+        final data = snap.data();
+        if (!snap.exists || data == null || data['status'] != 'ongoing' ||
+            data['driverId'] != widget.driverId ||
+            !['none', null, 'stopped', 'rejected'].contains(data['waitingStatus'])) {
+          throw Exception('Safarkan hadda sugitaan lagama bilaabi karo.');
+        }
+        final rate = (data['waitingRatePerMinute'] as num?)?.toDouble();
+        if (rate == null || !rate.isFinite || rate < 0) {
+          throw Exception('Qiimaha sugitaanka magaalada lama helin.');
+        }
+        transaction.update(ref, {
+          'waitingStatus': 'active',
+          'waitStartedAt': FieldValue.serverTimestamp(),
+          'waitEndedAt': FieldValue.delete(),
+          'waitingSeconds': 0,
+          'waitingMinutes': 0,
+          'waitingRatePerMinute': rate,
+          'waitingFareSLSH': 0,
+          'waitingStartedBy': widget.driverId,
+        });
       });
-      showMessage('Sugitaanku wuu bilaabmay. Safarka ha dhamaystirin ilaa aad joojiso sugitaanka.');
+      showMessage('Sugitaanku wuu bilaabmay. Saacaddu hadda seconds ayay tirinaysaa.');
     } catch (e) {
       showMessage('Sugitaanka lama bilaabi karin: $e');
     } finally {
@@ -4612,7 +4615,7 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
       if (perMinute == null || perMinute < 0) {
         throw Exception('Qiimaha sugitaanka magaalada kuma jiro dalabkan.');
       }
-      final minutes = (seconds / 60).ceil();
+      final minutes = seconds / 60.0;
       final amount = minutes * perMinute;
       await ref.update({
         'waitingStatus': 'stopped',
@@ -4935,26 +4938,21 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
                           label: const Text('WAC RAKAABKA'),
                         ),
                       Text('Masaafada la cabbiray: ${(((activeTrip.data()['distanceMeters'] as num?)?.toDouble() ?? 0) / 1000).toStringAsFixed(2)} KM'),
-                      Text('Sugitaan: ${activeTrip.data()['waitingStatus'] == 'active' ? 'WAA SOCDAA' : activeTrip.data()['waitingStatus'] == 'requested' ? 'CODSI CUSUB' : 'MA JIRO'}'),
-                      if (activeTrip.data()['waitingStatus'] == 'requested')
-                        Row(children: [
-                          Expanded(child: ElevatedButton(
-                            onPressed: actionLoading ? null : () => startWaiting(activeTrip.id),
-                            style: ElevatedButton.styleFrom(backgroundColor: green),
-                            child: const Text('AQBAL SUGITAAN'))),
-                          const SizedBox(width: 8),
-                          Expanded(child: OutlinedButton(
-                            onPressed: actionLoading ? null : () => rejectWaiting(activeTrip.id),
-                            child: const Text('DIID'))),
-                        ]),
+                      Text('Sugitaan: ${activeTrip.data()['waitingStatus'] == 'active' ? 'WAA SOCDAA' : activeTrip.data()['waitingStatus'] == 'stopped' ? 'WAA LA JOOJIYEY' : 'MA JIRO'}'),
+                      if (activeTrip.data()['waitingStatus'] != 'active')
+                        ElevatedButton(
+                          onPressed: actionLoading ? null : () => startWaiting(activeTrip.id),
+                          style: ElevatedButton.styleFrom(backgroundColor: green),
+                          child: const Text('U QABO SAFARKA'),
+                        ),
                       if (activeTrip.data()['waitingStatus'] == 'active')
                         ElevatedButton(
                           onPressed: actionLoading ? null : () => stopWaiting(activeTrip.id),
                           style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
-                          child: const Text('JOOJI SUGITAAN'),
+                          child: const Text('JOOJI SUGITAANKA'),
                         ),
                       if (activeTrip.data()['waitingStatus'] == 'active')
-                        Text('Lacagta sugitaanka: ${money((activeTrip.data()['waitingFareSLSH'] as num?) ?? 0)}'),
+                        Text('Sugitaanka: ${money((activeTrip.data()['waitingFareSLSH'] as num?) ?? 0)}'),
                       const SizedBox(height: 10),
                       ElevatedButton(
                         onPressed: actionLoading || activeTrip.data()['waitingStatus'] == 'active' || activeTrip.data()['waitingStatus'] == 'requested'
