@@ -2,10 +2,13 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     match /driver_profiles/{driverId}/{fileName} {
-      // Only signed-in app users can view an approved driver's profile photo.
-      allow read: if request.auth != null;
-      // Admins manage driver images; a signed-in driver may upload only
-      // their own registration images, with strict size and MIME limits.
+      // Publicly viewable profile photo; identity and vehicle documents
+      // remain private to the driver and the verified RYAN TAXI admin.
+      allow read: if request.auth != null
+        && (request.auth.uid == 'hXMwa0PlTSZ5Bea29qacQHRBdMc2'
+            || request.auth.uid == driverId
+            || fileName.matches('profile[.](jpg|jpeg|png|webp)'));
+      // Drivers can upload only their own registration images.
       allow write: if request.auth != null
         && request.resource != null
         && request.resource.size < 5 * 1024 * 1024
