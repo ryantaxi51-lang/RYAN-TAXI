@@ -356,16 +356,16 @@ async function enqueueTripExpiry(tripId, trip, delaySeconds = 15) {
   });
 }
 
-async function retryTripExpiry(tripId, assignedDriverId, assignedAt) {
+async function retryTripExpiry(tripId, assignedDriverId, assignedAt, delaySeconds = 15) {
   await getFunctions(undefined, REGION).taskQueue("expireTripRequest").enqueue({
     tripId,
     assignedDriverId,
     assignedAt,
   }, {
-    scheduleDelaySeconds: 15,
+    scheduleDelaySeconds: Math.max(1, Math.min(3600, delaySeconds)),
     dispatchDeadlineSeconds: 60,
   });
-  console.log("Trip dispatch retry scheduled; no eligible replacement driver yet:", tripId);
+  console.log("Trip dispatch retry scheduled:", tripId, "delay:", delaySeconds);
 }
 
 exports.scheduleInitialTripExpiry = onDocumentCreated(
@@ -420,7 +420,9 @@ exports.expireTripRequest = onTaskDispatched(
 
     const remaining = assignedAt + DISPATCH_RESPONSE_MS - Date.now();
     if (remaining > 0) {
-      await retryTripExpiry(tripId, expectedDriverId, assignedAt);
+      await retryTripExpiry(
+        tripId, expectedDriverId, assignedAt, Math.ceil(remaining / 1000),
+      );
       return;
     }
 
