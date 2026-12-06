@@ -780,7 +780,11 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   final MapController mapController = MapController();
 
   StreamSubscription<DatabaseEvent>? driverSubscription;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? passengerTripSubscription;
   final Map<String, Map<String, dynamic>> onlineDrivers = {};
+  LatLng? activeTripPickup;
+  LatLng? activeTripDriver;
+  String? activeTripDriverId;
 
   LatLng? passengerLocation;
   LatLng? destinationLocation;
@@ -878,7 +882,76 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   void initState() {
     super.initState();
     listenToDrivers();
+    _listenToPassengerTrips();
     getPassengerLocation();
+  }
+
+  void _listenToPassengerTrips() {
+    final uid = auth.currentUser?.uid;
+    if (uid == null) return;
+    passengerTripSubscription = db.collection('trips')
+        .where('passengerUid', isEqualTo: uid)
+        .snapshots()
+        .listen((snapshot) {
+      final activeDocs = snapshot.docs.where((doc) =>
+          ['accepted', 'arrived', 'ongoing'].contains(doc.data()['status']))
+          .toList();
+      if (activeDocs.isEmpty) {
+        if (mounted) {
+          setState(() {
+            activeTripPickup = null;
+            activeTripDriver = null;
+            activeTripDriverId = null;
+          });
+        }
+        return;
+      }
+      final trip = activeDocs.first.data();
+      final pickupLat = trip['pickupLatitude'];
+      final pickupLng = trip['pickupLongitude'];
+      if (pickupLat is! num || pickupLng is! num) return;
+      final driverLat = trip['lastLatitude'];
+      final driverLng = trip['lastLongitude'];
+      final driverId = trip['driverId']?.toString();
+      final liveDriver = driverId == null ? null : onlineDrivers[driverId];
+      final liveLat = liveDriver?['latitude'];
+      final liveLng = liveDriver?['longitude'];
+      final driverPoint = driverLat is num && driverLng is num
+          ? LatLng(driverLat.toDouble(), driverLng.toDouble())
+          : liveLat is num && liveLng is num
+              ? LatLng(liveLat.toDouble(), liveLng.toDouble())
+              : null;
+      if (!mounted) return;
+      setState(() {
+        activeTripPickup = LatLng(pickupLat.toDouble(), pickupLng.toDouble());
+        activeTripDriver = driverPoint;
+        activeTripDriverId = driverId;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _zoomToPassengerTrip();
+      });
+    }, onError: (error) {
+      debugPrint('RYAN TAXI passenger trip map listener: $error');
+    });
+  }
+
+  void _zoomToPassengerTrip() {
+    final pickup = activeTripPickup;
+    if (pickup == null) return;
+    final driver = activeTripDriver;
+    try {
+      if (driver == null) {
+        mapController.move(pickup, 16);
+      } else {
+        mapController.fitCamera(CameraFit.bounds(
+          bounds: LatLngBounds.fromPoints([pickup, driver]),
+          padding: const EdgeInsets.fromLTRB(90, 120, 90, 300),
+          maxZoom: 16,
+        ));
+      }
+    } catch (error) {
+      debugPrint('RYAN TAXI passenger map camera: $error');
+    }
   }
 
   void listenToDrivers() {
@@ -1220,6 +1293,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   @override
   void dispose() {
     driverSubscription?.cancel();
+    passengerTripSubscription?.cancel();
     super.dispose();
   }
 
@@ -2762,7 +2836,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   bool sendingSos = false;
   StreamSubscription<String>? _pushTokenSubscription;
   StreamSubscription<DatabaseEvent>? _driverMapSubscription;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _activeTripMapSubscription;
+  final MapController _driverHomeMapController = MapController();
   LatLng? _driverMapPosition;
+  LatLng? _activeTripPickup;
 
   Future<void> _saveDriverPushToken(String token) async {
     if (token.isEmpty) return;
@@ -2805,6 +2882,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   void initState() {
     super.initState();
     _registerPushNotifications();
+    _listenToActiveTripMap();
     _driverMapSubscription = locationRef.onValue.listen((event) {
       final raw = event.snapshot.value;
       if (raw is Map) {
@@ -2813,10 +2891,62 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         final lng = data['longitude'];
         if (lat is num && lng is num && mounted) {
           setState(() => _driverMapPosition = LatLng(lat.toDouble(), lng.toDouble()));
+          if (_activeTripPickup != null) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _fitDriverMapToTrip();
+            });
+          }
         }
       }
     });
     _restoreOnlineState();
+  }
+
+  void _listenToActiveTripMap() {
+    _activeTripMapSubscription = db.collection('trips')
+        .where('driverId', isEqualTo: widget.driverId)
+        .snapshots()
+        .listen((snapshot) {
+      final activeDocs = snapshot.docs.where((doc) =>
+          ['accepted', 'arrived', 'ongoing'].contains(doc.data()['status']))
+          .toList();
+      if (activeDocs.isEmpty) {
+        if (mounted) setState(() => _activeTripPickup = null);
+        return;
+      }
+      final trip = activeDocs.first.data();
+      final lat = trip['pickupLatitude'];
+      final lng = trip['pickupLongitude'];
+      if (lat is! num || lng is! num || !mounted) return;
+      setState(() {
+        _activeTripPickup = LatLng(lat.toDouble(), lng.toDouble());
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _fitDriverMapToTrip();
+      });
+    }, onError: (error) {
+      debugPrint('RYAN DRIVE active trip map listener: $error');
+    });
+  }
+
+  void _fitDriverMapToTrip() {
+    final driver = _driverMapPosition;
+    final pickup = _activeTripPickup;
+    try {
+      if (pickup != null && driver != null) {
+        _driverHomeMapController.fitCamera(CameraFit.bounds(
+          bounds: LatLngBounds.fromPoints([pickup, driver]),
+          padding: const EdgeInsets.fromLTRB(90, 120, 90, 430),
+          maxZoom: 16,
+        ));
+      } else if (pickup != null) {
+        _driverHomeMapController.move(pickup, 16);
+      } else if (driver != null) {
+        _driverHomeMapController.move(driver, 15);
+      }
+    } catch (error) {
+      debugPrint('RYAN DRIVE map camera: $error');
+    }
   }
 
   Future<void> _restoreOnlineState() async {
@@ -3182,6 +3312,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   void dispose() {
     _pushTokenSubscription?.cancel();
     _driverMapSubscription?.cancel();
+    _activeTripMapSubscription?.cancel();
     // Do not stop the foreground service here: Android must keep tracking
     // while the Activity is hidden/locked. The OFFLINE action stops it.
     super.dispose();
@@ -3229,6 +3360,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         children: [
           Positioned.fill(
             child: FlutterMap(
+              mapController: _driverHomeMapController,
               options: MapOptions(
                 initialCenter: _driverMapPosition ?? hargeisaCenter,
                 initialZoom: 14,
@@ -3240,22 +3372,31 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   urlTemplate: 'https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/256/{z}/{x}/{y}?access_token=$mapboxAccessToken',
                   userAgentPackageName: 'com.ryantaxi.ryan_taxi',
                 ),
-                if (_driverMapPosition != null)
+                if (_driverMapPosition != null || _activeTripPickup != null)
                   MarkerLayer(markers: [
-                    Marker(
-                      point: _driverMapPosition!,
-                      width: 58,
-                      height: 58,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: green,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 3),
-                          boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 8)],
-                        ),
-                        child: const Icon(Icons.local_taxi_rounded, color: Colors.white, size: 30),
+                    if (_activeTripPickup != null)
+                      Marker(
+                        point: _activeTripPickup!,
+                        width: 46,
+                        height: 46,
+                        child: const Icon(Icons.person_pin_circle,
+                          color: Colors.blueAccent, size: 42),
                       ),
-                    ),
+                    if (_driverMapPosition != null)
+                      Marker(
+                        point: _driverMapPosition!,
+                        width: 58,
+                        height: 58,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: green,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 3),
+                            boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 8)],
+                          ),
+                          child: const Icon(Icons.local_taxi_rounded, color: Colors.white, size: 30),
+                        ),
+                      ),
                   ]),
               ],
             ),
@@ -3295,12 +3436,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   borderRadius: BorderRadius.circular(14),
                   child: IconButton(
                     tooltip: 'Khariidadda dib u eeg',
-                    onPressed: () {
-                      if (_driverMapPosition != null) {
-                        // The map follows the latest verified driver GPS point.
-                        setState(() {});
-                      }
-                    },
+                    onPressed: _fitDriverMapToTrip,
                     icon: const Icon(Icons.my_location, color: Colors.white),
                   ),
                 ),
