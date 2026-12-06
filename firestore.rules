@@ -239,9 +239,15 @@ service cloud.firestore {
                     'waitingMinutes', 'waitingRatePerMinute', 'waitingFareSLSH'])
               && request.resource.data.waitEndedAt == request.time
               && request.resource.data.waitingSeconds is number
+              && request.resource.data.waitingSeconds >= 0
               && request.resource.data.waitingMinutes is number
+              && request.resource.data.waitingMinutes >= 0
+              && request.resource.data.waitingMinutes >= request.resource.data.waitingSeconds / 60
+              && request.resource.data.waitingMinutes < request.resource.data.waitingSeconds / 60 + 1
               && request.resource.data.waitingRatePerMinute is number
+              && request.resource.data.waitingRatePerMinute == resource.data.waitingRatePerMinute
               && request.resource.data.waitingFareSLSH is number
+              && request.resource.data.waitingFareSLSH == request.resource.data.waitingMinutes * request.resource.data.waitingRatePerMinute
             )
             ||
             (
@@ -284,10 +290,23 @@ service cloud.firestore {
               && request.resource.data.distanceMeters is number
               && request.resource.data.distanceMeters >= resource.data.distanceMeters
               && request.resource.data.farePerKm is number
+              && request.resource.data.farePerKm == resource.data.farePerKm
+              && request.resource.data.distanceFareSLSH is number
+              && request.resource.data.distanceFareSLSH >= 0
+              && request.resource.data.waitingFareSLSH is number
+              && request.resource.data.waitingFareSLSH >= 0
+              && request.resource.data.waitingFareSLSH == resource.data.get('waitingFareSLSH', 0)
               && request.resource.data.fareSLSH is number
+              && request.resource.data.fareSLSH >= request.resource.data.distanceFareSLSH + request.resource.data.waitingFareSLSH - 0.01
+              && request.resource.data.fareSLSH <= request.resource.data.distanceFareSLSH + request.resource.data.waitingFareSLSH + 0.01
               && request.resource.data.pointsEarned is number
+              && request.resource.data.pointsEarned >= 0
               && request.resource.data.finalLatitude is number
+              && request.resource.data.finalLatitude >= -90
+              && request.resource.data.finalLatitude <= 90
               && request.resource.data.finalLongitude is number
+              && request.resource.data.finalLongitude >= -180
+              && request.resource.data.finalLongitude <= 180
             )
           )
         );

@@ -3884,68 +3884,102 @@ class _DriverTripInboxState extends State<DriverTripInbox> {
     setState(() => actionLoading = true);
     try {
       final position = await currentPosition();
-      final ref = db.collection('trips').doc(tripId);
-      final snap = await ref.get();
-      final data = snap.data();
-      if (!snap.exists || data == null ||
-          data['driverId'] != widget.driverId ||
-          data['status'] != 'ongoing') {
-        throw Exception('Safarkan hadda lama dhammeystiri karo.');
-      }
-
-      var distanceMeters = (data['distanceMeters'] as num?)?.toDouble() ?? 0;
-      final lastLat = (data['lastLatitude'] as num?)?.toDouble();
-      final lastLng = (data['lastLongitude'] as num?)?.toDouble();
-      if (lastLat != null && lastLng != null && position.accuracy <= 50) {
-        final finalSegment = Geolocator.distanceBetween(
-          lastLat, lastLng, position.latitude, position.longitude,
-        );
-        if (finalSegment >= 2 && finalSegment <= 1000) {
-          distanceMeters += finalSegment;
-        }
-      }
-
-      if (data['waitingStatus'] == 'active' || data['waitingStatus'] == 'requested') {
-        throw Exception('Sugitaanku wali ma dhammaan. Marka hore jooji sugitaanka ama go’aami codsiga.');
-      }
       final settings = await db.collection('settings').doc('app').get();
-      final settingsData = settings.data() ?? {};
-      final rate = (data['farePerKm'] as num?)?.toDouble();
-      if (rate == null || rate <= 0) {
-        throw Exception('Qiimaha KM-ka magaalada kuma jiro dalabkan.');
-      }
+      final settingsData = settings.data() ?? <String, dynamic>{};
       final pointsRate = (settingsData['pointsPerKm'] as num?)?.toDouble() ?? 1.76;
-      final distanceKm = distanceMeters / 1000;
-      final distanceFare = distanceKm * rate;
-      final waitingFare = (data['waitingFareSLSH'] as num?)?.toDouble() ?? 0;
-      final fare = distanceFare + waitingFare;
-      final points = distanceKm * pointsRate;
+      if (!pointsRate.isFinite || pointsRate < 0) {
+        throw Exception('Qiimaha dhibcaha KM-kiiba ma saxna.');
+      }
 
-      await ref.update({
-        'status': 'completed',
-        'endedAt': FieldValue.serverTimestamp(),
-        'distanceMeters': distanceMeters,
-        'finalLatitude': position.latitude,
-        'finalLongitude': position.longitude,
-        'farePerKm': rate,
-        'distanceFareSLSH': double.parse(distanceFare.toStringAsFixed(2)),
-        'waitingFareSLSH': double.parse(waitingFare.toStringAsFixed(2)),
-        'fareSLSH': double.parse(fare.toStringAsFixed(2)),
-        'pointsEarned': double.parse(points.toStringAsFixed(2)),
+      final ref = db.collection('trips').doc(tripId);
+      var completedFare = 0.0;
+      var completedPoints = 0.0;
+      var completedDistance = 0.0;
+
+      // Finalization is atomic: duplicate taps cannot complete or charge twice.
+      await db.runTransaction((transaction) async {
+        final snap = await transaction.get(ref);
+        final data = snap.data();
+        if (!snap.exists || data == null ||
+            data['driverId'] != widget.driverId ||
+            data['status'] != 'ongoing') {
+          throw Exception('Safarkan hadda lama dhammeystiri karo.');
+        }
+
+        final waitingStatus = data['waitingStatus']?.toString() ?? 'none';
+        if (waitingStatus == 'active' || waitingStatus == 'requested') {
+          throw Exception('Sugitaanku wali ma dhammaan. Marka hore jooji sugitaanka ama go’aami codsiga.');
+        }
+        if (!['none', 'stopped', 'rejected'].contains(waitingStatus)) {
+          throw Exception('Xaaladda sugitaanka lama xaqiijin karo.');
+        }
+
+        final rate = (data['farePerKm'] as num?)?.toDouble();
+        if (rate == null || !rate.isFinite || rate <= 0) {
+          throw Exception('Qiimaha KM-ka magaalada kuma jiro dalabkan.');
+        }
+
+        var distanceMeters = (data['distanceMeters'] as num?)?.toDouble() ?? 0;
+        if (!distanceMeters.isFinite || distanceMeters < 0) {
+          throw Exception('Masaafada safarka lama xaqiijin karo.');
+        }
+        final lastLat = (data['lastLatitude'] as num?)?.toDouble();
+        final lastLng = (data['lastLongitude'] as num?)?.toDouble();
+        if (lastLat != null && lastLng != null && position.accuracy <= 50) {
+          final finalSegment = Geolocator.distanceBetween(
+            lastLat, lastLng, position.latitude, position.longitude,
+          );
+          if (finalSegment >= 2 && finalSegment <= 1000) {
+            distanceMeters += finalSegment;
+          }
+        }
+
+        final storedWaitingFare =
+            (data['waitingFareSLSH'] as num?)?.toDouble() ?? 0;
+        if (!storedWaitingFare.isFinite || storedWaitingFare < 0) {
+          throw Exception('Lacagta sugitaanka lama xaqiijin karo.');
+        }
+
+        final distanceKm = distanceMeters / 1000;
+        final distanceFare =
+            double.parse((distanceKm * rate).toStringAsFixed(2));
+        final waitingFare =
+            double.parse(storedWaitingFare.toStringAsFixed(2));
+        final fare = double.parse(
+          (distanceFare + waitingFare).toStringAsFixed(2),
+        );
+        final points =
+            double.parse((distanceKm * pointsRate).toStringAsFixed(2));
+
+        transaction.update(ref, {
+          'status': 'completed',
+          'endedAt': FieldValue.serverTimestamp(),
+          'distanceMeters': distanceMeters,
+          'finalLatitude': position.latitude,
+          'finalLongitude': position.longitude,
+          'farePerKm': rate,
+          'distanceFareSLSH': distanceFare,
+          'waitingFareSLSH': waitingFare,
+          'fareSLSH': fare,
+          'pointsEarned': points,
+        });
+
+        completedFare = fare;
+        completedPoints = points;
+        completedDistance = distanceMeters;
       });
 
       tripPositionSubscription?.cancel();
       tripPositionSubscription = null;
       trackingTripId = null;
       lastPosition = null;
-      showMessage('Safarku wuu dhammaaday. Lacagta: ${money(fare)}. Dhibco: ${points.toStringAsFixed(2)}');
+      showMessage('Safarku wuu dhammaaday. Masaafad: ${(completedDistance / 1000).toStringAsFixed(2)} KM. Lacagta: ${money(completedFare)}. Dhibco: ${completedPoints.toStringAsFixed(2)}');
     } catch (e) {
       showMessage('Safarka lama dhammeystiri karin: $e');
     } finally {
       if (mounted) setState(() => actionLoading = false);
     }
   }
-
   @override
   void dispose() {
     tripPositionSubscription?.cancel();
