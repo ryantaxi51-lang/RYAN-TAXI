@@ -503,8 +503,11 @@ class RyanTaxiApp extends StatelessWidget {
       builder: (context, language, _) => MaterialApp(
         debugShowCheckedModeBanner: false,
         title: isRyanDriveBuild ? 'RYAN DRIVE' : 'RYAN TAXI',
-        locale: Locale(language),
-        supportedLocales: const [Locale('en'), Locale('so'), Locale('ar')],
+        // Flutter's built-in Material localizations do not include Somali.
+        // Keep app-authored Somali strings via AppLanguage, while Material widgets
+        // use English as their fallback locale. Arabic remains fully supported.
+        locale: language == 'ar' ? const Locale('ar') : const Locale('en'),
+        supportedLocales: const [Locale('en'), Locale('ar')],
         localizationsDelegates: const [
           GlobalMaterialLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate,
