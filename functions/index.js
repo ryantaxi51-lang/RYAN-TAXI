@@ -317,13 +317,12 @@ exports.recordTripCommission = onDocumentUpdated(
 
 
 // Server-authoritative 15-second dispatch expiry.
-// Cloud Tasks runs even when the assigned driver's app is backgrounded or closed.
+// Cloud Tasks continues dispatch even when the driver's app is backgrounded or closed.
 const { getFunctions } = require("firebase-admin/functions");
 const { onTaskDispatched } = require("firebase-functions/v2/tasks");
 
 const DISPATCH_RESPONSE_MS = 15 * 1000;
 const ONLINE_LOCATION_MAX_AGE_MS = 120 * 1000;
-const ONLINE_DRIVERS_URL = "https://ryan-taxi-default-rtdb.europe-west1.firebasedatabase.app";
 
 function distanceMeters(lat1, lon1, lat2, lon2) {
   const radians = (degrees) => degrees * Math.PI / 180;
@@ -335,7 +334,7 @@ function distanceMeters(lat1, lon1, lat2, lon2) {
   return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-async function enqueueTripExpiry(tripId, trip) {
+async function enqueueTripExpiry(tripId, trip, delaySeconds = 15) {
   if (!trip || trip.status !== "requested") return;
   const assignedDriverId = clean(trip.driverId, 128);
   const assignedAt = trip.forwardedAt?.toMillis
@@ -352,13 +351,25 @@ async function enqueueTripExpiry(tripId, trip) {
     assignedDriverId,
     assignedAt,
   }, {
-    scheduleDelaySeconds: 15,
+    scheduleDelaySeconds: Math.max(1, Math.min(3600, delaySeconds)),
     dispatchDeadlineSeconds: 60,
   });
 }
 
+async function retryTripExpiry(tripId, assignedDriverId, assignedAt) {
+  await getFunctions(undefined, REGION).taskQueue("expireTripRequest").enqueue({
+    tripId,
+    assignedDriverId,
+    assignedAt,
+  }, {
+    scheduleDelaySeconds: 15,
+    dispatchDeadlineSeconds: 60,
+  });
+  console.log("Trip dispatch retry scheduled; no eligible replacement driver yet:", tripId);
+}
+
 exports.scheduleInitialTripExpiry = onDocumentCreated(
-  { document: "trips/{tripId}", region: REGION },
+  { document: "trips/{tripId}", region: REGION, retry: true },
   async (event) => {
     const trip = event.data?.data();
     if (!trip || trip.status !== "requested") return;
@@ -367,7 +378,7 @@ exports.scheduleInitialTripExpiry = onDocumentCreated(
 );
 
 exports.scheduleForwardedTripExpiry = onDocumentUpdated(
-  { document: "trips/{tripId}", region: REGION },
+  { document: "trips/{tripId}", region: REGION, retry: true },
   async (event) => {
     const before = event.data?.before.data();
     const after = event.data?.after.data();
@@ -409,10 +420,7 @@ exports.expireTripRequest = onTaskDispatched(
 
     const remaining = assignedAt + DISPATCH_RESPONSE_MS - Date.now();
     if (remaining > 0) {
-      // A small clock/timing margin; enqueue a replacement instead of expiring early.
-      await getFunctions(undefined, REGION).taskQueue("expireTripRequest").enqueue({
-        tripId, assignedDriverId: expectedDriverId, assignedAt,
-      }, { scheduleDelaySeconds: Math.ceil(remaining / 1000), dispatchDeadlineSeconds: 60 });
+      await retryTripExpiry(tripId, expectedDriverId, assignedAt);
       return;
     }
 
@@ -432,45 +440,48 @@ exports.expireTripRequest = onTaskDispatched(
     const excluded = new Set([...forwardedIds, expectedDriverId]);
     const onlineSnapshot = await admin.database().ref("onlineDrivers").get();
     const online = onlineSnapshot.val();
-    if (!online || typeof online !== "object") {
-      console.log("No online drivers available for expired request:", tripId);
-      return;
-    }
-
     const now = Date.now();
-    let nextDriverId = null;
-    let shortestDistance = Infinity;
-    for (const [candidateId, candidate] of Object.entries(online)) {
-      if (excluded.has(candidateId) || !candidate || typeof candidate !== "object") continue;
-      if (candidate.vehicleType !== vehicleType || candidate.cityId !== cityId) continue;
-      const lat = Number(candidate.latitude);
-      const lng = Number(candidate.longitude);
-      const updatedAt = Number(candidate.updatedAt);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng) ||
-          !Number.isFinite(updatedAt) || now - updatedAt > ONLINE_LOCATION_MAX_AGE_MS ||
-          now < updatedAt - 30000) continue;
-      const distance = distanceMeters(pickupLat, pickupLng, lat, lng);
-      if (distance < shortestDistance) {
-        shortestDistance = distance;
-        nextDriverId = candidateId;
+    const candidates = [];
+
+    if (online && typeof online === "object") {
+      for (const [candidateId, candidate] of Object.entries(online)) {
+        if (excluded.has(candidateId) || !candidate || typeof candidate !== "object") continue;
+        if (candidate.vehicleType !== vehicleType || candidate.cityId !== cityId) continue;
+        const lat = Number(candidate.latitude);
+        const lng = Number(candidate.longitude);
+        const updatedAt = Number(candidate.updatedAt);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) ||
+            !Number.isFinite(updatedAt) || now - updatedAt > ONLINE_LOCATION_MAX_AGE_MS ||
+            now < updatedAt - 30000) continue;
+        candidates.push({
+          driverId: candidateId,
+          distance: distanceMeters(pickupLat, pickupLng, lat, lng),
+        });
       }
     }
 
+    candidates.sort((a, b) => a.distance - b.distance);
+
+    // RTDB presence can be stale. Check each nearest candidate against the
+    // authoritative Firestore driver profile and continue to the next one
+    // instead of abandoning dispatch when the closest candidate is invalid.
+    let nextDriverId = null;
+    for (const candidate of candidates) {
+      const candidateSnapshot = await db.collection("drivers").doc(candidate.driverId).get();
+      if (!candidateSnapshot.exists) continue;
+      const driver = candidateSnapshot.data();
+      if (driver.status !== "approved" || driver.online !== true ||
+          driver.cityId !== cityId || driver.vehicleType !== vehicleType) continue;
+      nextDriverId = candidate.driverId;
+      break;
+    }
+
     if (!nextDriverId) {
-      console.log("No eligible next driver; request remains assigned for retry:", tripId);
+      await retryTripExpiry(tripId, expectedDriverId, assignedAt);
       return;
     }
 
-    const nextDriverRef = db.collection("drivers").doc(nextDriverId);
-    const [nextDriverSnapshot, tokenSnapshot] = await Promise.all([
-      nextDriverRef.get(),
-      db.collection("driverPushTokens").doc(nextDriverId).get(),
-    ]);
-    if (!nextDriverSnapshot.exists) return;
-    const nextDriver = nextDriverSnapshot.data();
-    if (nextDriver.status !== "approved" || nextDriver.online !== true ||
-        nextDriver.cityId !== cityId || nextDriver.vehicleType !== vehicleType) return;
-
+    const tokenSnapshot = await db.collection("driverPushTokens").doc(nextDriverId).get();
     const forwarded = await db.runTransaction(async (tx) => {
       const latest = await tx.get(tripRef);
       if (!latest.exists) return false;
@@ -528,6 +539,8 @@ exports.expireTripRequest = onTaskDispatched(
         }
         console.error("Forwarded trip push failed:", tripId, error.code || error.message);
       }
+    } else {
+      console.error("Replacement driver has no registered push token:", nextDriverId, tripId);
     }
 
     console.log("Expired trip automatically forwarded:", {
